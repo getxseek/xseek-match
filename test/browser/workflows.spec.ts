@@ -1024,3 +1024,69 @@ test('API key password errors stay beside the field and a corrected password rec
   );
   expect(errors).toEqual([]);
 });
+
+test('quick negative and text result filtering updates pills and clears empty state without re-querying', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  await page.route('**/api/match/search*', (route) => {
+    state.searches.push(new URL(route.request().url()));
+    return route.fulfill({
+      json: {
+        results: [
+          {
+            guid: 'r1',
+            indexerId: 1,
+            indexer: 'Tracker 1',
+            title: 'Show.S01.1080p.WEB-DL.H.264-GRP',
+            size: 1000,
+            seeders: 12,
+          },
+          {
+            guid: 'r2',
+            indexerId: 2,
+            indexer: 'Tracker 2',
+            title: 'Show.S01.2160p.BluRay.REMUX.H.265-ALT',
+            size: 5000,
+            seeders: 4,
+          },
+        ],
+        cached: true,
+      },
+    });
+  });
+
+  await page.getByRole('combobox').fill('Show S01');
+  await page.getByRole('combobox').press('Enter');
+  await expect(page.getByRole('heading', { name: '2 results. 2 release groups.' })).toBeVisible();
+  expect(state.searches).toHaveLength(1);
+
+  const quickFilter = page.getByRole('textbox', { name: 'Filter results', exact: true });
+  await quickFilter.fill('1080p -REMUX !HEVC');
+
+  await expect(page.getByRole('heading', { name: '1 results. 1 release groups.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove filter term 1080p' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove exclude term REMUX' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove exclude term HEVC' })).toBeVisible();
+  expect(state.searches).toHaveLength(1);
+
+  const audit = await new AxeBuilder({ page })
+    .include('main')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(audit.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual(
+    [],
+  );
+
+  await quickFilter.fill('-GRP !HEVC');
+  await expect(page.getByText('No results match these filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '2 results. 2 release groups.' })).toBeVisible();
+  await expect(quickFilter).toHaveValue('');
+
+  await quickFilter.fill('!HEVC');
+  await page.getByRole('button', { name: 'Remove exclude term HEVC' }).click();
+  await expect(page.getByRole('heading', { name: '2 results. 2 release groups.' })).toBeVisible();
+  expect(state.searches).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
