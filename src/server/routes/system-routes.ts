@@ -25,6 +25,7 @@ export interface SystemRoutesOptions {
   getIndexerStats: () => { cachedAt: number | null; count: number | null };
   cacheReady: Promise<void>;
   dataDir: string;
+  encryptionAtRest?: 'enabled' | 'plaintext';
 }
 
 export function registerSystemRoutes(router: Router, options: SystemRoutesOptions): void {
@@ -130,6 +131,7 @@ export function registerSystemRoutes(router: Router, options: SystemRoutesOption
         indexerCachedAt: indexerStats.cachedAt,
         indexerCount: indexerStats.count,
         dataDir: options.dataDir,
+        encryptionAtRest: options.encryptionAtRest ?? 'plaintext',
       }),
     );
   });

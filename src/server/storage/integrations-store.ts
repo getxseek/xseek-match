@@ -4,7 +4,8 @@ import {
   type IntegrationCapability,
   type IntegrationKind,
 } from '../../integration-capabilities.js';
-import { openDatabase } from './migrations.js';
+import { isEncryptedValue, type AtRestCipher } from '../lib/crypto-at-rest.js';
+import { openDatabase, withImmediateTransaction } from './migrations.js';
 
 export interface ConnectionRecord {
   id: string;
@@ -67,9 +68,31 @@ export function toPublicConnection(connection: ConnectionRecord): PublicConnecti
 
 export class IntegrationsStore implements IIntegrationsStore {
   private db: DatabaseSync;
+  private cipher: AtRestCipher | null;
 
-  constructor(path: string) {
+  constructor(path: string, cipher: AtRestCipher | null = null) {
+    this.cipher = cipher;
     this.db = openDatabase(path, INTEGRATIONS_SCHEMA_SQL);
+    if (this.cipher) {
+      this.migratePlaintextKeys();
+    }
+  }
+
+  private migratePlaintextKeys(): void {
+    const cipher = this.cipher;
+    if (!cipher) return;
+    withImmediateTransaction(this.db, () => {
+      const rows = this.db.prepare('SELECT id, api_key FROM integrations').all() as Array<{
+        id: string;
+        api_key: string;
+      }>;
+      const update = this.db.prepare('UPDATE integrations SET api_key = ? WHERE id = ?');
+      for (const row of rows) {
+        if (!isEncryptedValue(row.api_key)) {
+          update.run(cipher.encrypt(row.api_key), row.id);
+        }
+      }
+    });
   }
 
   get(id: string): ConnectionRecord {
@@ -89,12 +112,22 @@ export class IntegrationsStore implements IIntegrationsStore {
 
     if (!row) throw new Error('Connection not found.');
 
+    let apiKey = row.api_key;
+    if (isEncryptedValue(apiKey)) {
+      if (!this.cipher) {
+        throw new Error(
+          'Encrypted integration credentials found, but ENCRYPTION_KEY is not configured.',
+        );
+      }
+      apiKey = this.cipher.decrypt(apiKey);
+    }
+
     return {
       id: row.id,
       kind: row.kind,
       name: row.name,
       baseUrl: row.base_url,
-      apiKey: row.api_key,
+      apiKey,
       enabled: Boolean(row.enabled),
       checkedAt: row.checked_at,
       status: row.status,
@@ -110,6 +143,7 @@ export class IntegrationsStore implements IIntegrationsStore {
   }
 
   save(connection: ConnectionRecord): void {
+    const storedApiKey = this.cipher ? this.cipher.encrypt(connection.apiKey) : connection.apiKey;
     this.db
       .prepare(
         'INSERT INTO integrations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
@@ -127,7 +161,7 @@ export class IntegrationsStore implements IIntegrationsStore {
         connection.kind,
         connection.name,
         connection.baseUrl,
-        connection.apiKey,
+        storedApiKey,
         Number(connection.enabled),
         connection.checkedAt,
         connection.status,

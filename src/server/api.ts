@@ -4,6 +4,7 @@ import { SearchService } from './services/search-service.js';
 import { registerApiV1Routes } from './routes/api-v1-routes.js';
 import { join } from 'node:path';
 import type { Router } from './routes/router.js';
+import { createAtRestCipherFromEnv } from './lib/crypto-at-rest.js';
 import { PreferencesStore } from './storage/preferences-store.js';
 import {
   registerIndexersRoutes,
@@ -53,6 +54,7 @@ export function installApi(
     },
   };
 
+  const cipher = createAtRestCipherFromEnv(env);
   const prowlarrUrl = prowlarrBaseUrl(env);
   const sqlitePath = join(dataDir, 'match.sqlite');
   const cacheDir = join(dataDir, 'match-cache');
@@ -71,8 +73,12 @@ export function installApi(
     cacheStore,
     logger,
   });
-  const integrations = new Integrations(dataDir, undefined, () =>
-    prowlarrUrl && env.PROWLARR_API_KEY ? prowlarrService.getIndexers() : Promise.resolve([]),
+  const integrations = new Integrations(
+    dataDir,
+    undefined,
+    () =>
+      prowlarrUrl && env.PROWLARR_API_KEY ? prowlarrService.getIndexers() : Promise.resolve([]),
+    cipher,
   );
 
   const startedAt = Date.now();
@@ -105,6 +111,7 @@ export function installApi(
     }),
     cacheReady,
     dataDir,
+    encryptionAtRest: cipher ? 'enabled' : 'plaintext',
   });
 
   registerPreferencesRoute(router, {
