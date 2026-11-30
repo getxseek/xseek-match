@@ -473,13 +473,9 @@ export function SearchBar({
     }
     void refreshCapabilities();
     window.addEventListener('focus', refreshCapabilities);
-    window.addEventListener('integrations-changed', refreshCapabilities);
-    window.addEventListener('preferences-changed', refreshCapabilities);
     return () => {
       isMounted = false;
       window.removeEventListener('focus', refreshCapabilities);
-      window.removeEventListener('integrations-changed', refreshCapabilities);
-      window.removeEventListener('preferences-changed', refreshCapabilities);
     };
   }, []);
 
