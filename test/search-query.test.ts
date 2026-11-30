@@ -28,12 +28,33 @@ it('uses movie IDs while keeping ordinary unselected searches generic', () => {
     'kind=sonarr&id=-1',
     'kind=radarr&id=1x',
     'kind=sonarr&id=1&imdb=bad',
+    'kind=sonarr&id=0',
+    'kind=sonarr&id=0&tmdb=bad',
     'kind=sonarr',
   ])
     expect(() => prowlarrQuery(new URLSearchParams(value), 'Show')).toThrow();
+  expect(
+    prowlarrQuery(new URLSearchParams('kind=sonarr&id=0&imdb=tt0903747'), 'Breaking Bad S01E02'),
+  ).toEqual({
+    type: 'tvsearch',
+    query: 'Breaking Bad {imdbid:tt0903747} {season:1} {episode:2}',
+  });
+  expect(prowlarrQuery(new URLSearchParams('kind=sonarr&id=0&tmdb=1396'), 'Breaking Bad')).toEqual({
+    type: 'tvsearch',
+    query: 'Breaking Bad {tmdbid:1396}',
+  });
+  expect(
+    prowlarrQuery(new URLSearchParams('kind=radarr&id=0&imdb=tt0137523'), 'Fight Club'),
+  ).toEqual({
+    type: 'movie',
+    query: 'Fight Club {imdbid:tt0137523}',
+  });
 });
 it('only exposes artwork URLs from known HTTPS image hosts without credentials or query strings', () => {
   expect(posterUrl('https://image.tmdb.org/t/p/w500/poster.jpg')).toContain('image.tmdb.org');
+  expect(posterUrl('https://m.media-amazon.com/images/M/MV5B._V1_.jpg')).toContain(
+    'm.media-amazon.com',
+  );
   for (const url of [
     'http://image.tmdb.org/poster.jpg',
     'https://evil.example/poster.jpg',

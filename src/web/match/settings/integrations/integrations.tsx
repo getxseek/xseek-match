@@ -1,11 +1,13 @@
-import { Check, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
+import { Check, Globe, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { externalLookupKey } from '../../../../contracts/preferences';
 import { Button } from '../../../components/ui/button';
 import { PasswordInput } from '../../../components/ui/password-input';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
 import { authFetch, responseJson } from '../../auth/auth-client';
+import { preferences } from '../common/preferences';
 import './integrations.css';
 
 type Kind = 'sonarr' | 'radarr' | 'qui' | 'yata';
@@ -403,6 +405,23 @@ function YataCoverage({ connection }: { connection: Connection }) {
 
 type Unmatched = { connection: string; name: string };
 
+type ExternalLookupState = {
+  envEnabled: boolean;
+  enabled: boolean;
+  providers: {
+    imdb: boolean;
+    tmdb: boolean;
+    tvdb: boolean;
+  };
+};
+
+function describeExternalProviders(state: ExternalLookupState | null): string {
+  const active = ['IMDb (keyless)'];
+  if (state?.providers.tmdb) active.push('TMDB');
+  if (state?.providers.tvdb) active.push('TVDB');
+  return `Used when no matching Sonarr or Radarr is configured or reachable. Active: ${active.join(', ')}.`;
+}
+
 const MIN_TEST_SPIN_MS = 500;
 const TEST_RESULT_MS = 2000;
 
@@ -476,10 +495,15 @@ export function IntegrationsPanel() {
   } | null>(null);
   const [prowlarrResult, setProwlarrResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [testingProwlarr, setTestingProwlarr] = useState(false);
+  const [externalLookup, setExternalLookup] = useState<ExternalLookupState | null>(null);
+  const [externalPrefEnabled, setExternalPrefEnabled] = useState(
+    () => preferences.getItem(externalLookupKey) !== 'false',
+  );
 
   async function reloadConnections() {
     const data = await requestIntegrationsApi();
     setConnections(data.connections);
+    setExternalLookup(data.externalLookup ?? null);
     window.dispatchEvent(new Event('integrations-changed'));
   }
 
@@ -525,7 +549,10 @@ export function IntegrationsPanel() {
 
     void requestIntegrationsApi()
       .then((data) => {
-        if (active) setConnections(data.connections);
+        if (active) {
+          setConnections(data.connections);
+          setExternalLookup(data.externalLookup ?? null);
+        }
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -533,6 +560,10 @@ export function IntegrationsPanel() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    const syncPreference = () =>
+      setExternalPrefEnabled(preferences.getItem(externalLookupKey) !== 'false');
+    window.addEventListener('preferences-changed', syncPreference);
 
     void authFetch('/api/match/info')
       .then((response) => (response.ok ? response.json() : null))
@@ -544,8 +575,30 @@ export function IntegrationsPanel() {
     return () => {
       active = false;
       controller.abort();
+      window.removeEventListener('preferences-changed', syncPreference);
     };
   }, []);
+
+  const externalEnvEnabled = externalLookup?.envEnabled !== false;
+  const externalChecked =
+    externalEnvEnabled &&
+    (preferences.getItem(externalLookupKey) !== null
+      ? externalPrefEnabled
+      : (externalLookup?.enabled ?? true));
+
+  async function toggleExternalLookup() {
+    if (!externalEnvEnabled) return;
+    const next = !externalChecked;
+    setExternalPrefEnabled(next);
+    setError('');
+    const saved = await preferences.setItem(externalLookupKey, JSON.stringify(next));
+    if (!saved) {
+      setExternalPrefEnabled(preferences.getItem(externalLookupKey) !== 'false');
+      setError('Could not save external lookup preference.');
+      return;
+    }
+    await reloadConnections().catch(() => {});
+  }
 
   async function testConnection(connection: Connection): Promise<boolean> {
     setPending(connection.id);
@@ -622,6 +675,34 @@ export function IntegrationsPanel() {
             <span>{prowlarr?.prowlarrHost || 'Not configured'}</span>
           </div>
           <TestConnectionButton label="Test Prowlarr connection" onTest={() => testProwlarr()} />
+        </div>
+      </div>
+
+      <div className="integration-group">
+        <h3>Metadata fallback</h3>
+        <div className={`integration-row ${!externalChecked ? 'integration-disabled' : ''}`}>
+          <Globe size={20} className="integration-logo" aria-hidden="true" />
+          <div className="integration-identity">
+            <strong>
+              External title lookup
+              <span className="integration-managed">
+                {externalEnvEnabled ? 'Fallback' : 'Environment'}
+              </span>
+            </strong>
+            <span>
+              {externalEnvEnabled
+                ? describeExternalProviders(externalLookup)
+                : 'Disabled by server environment (EXTERNAL_LOOKUP_ENABLED=false).'}
+            </span>
+          </div>
+          <div className="integration-row-actions">
+            <SwitchButton
+              label="Enable external title lookup"
+              checked={externalChecked}
+              disabled={!externalEnvEnabled || pending !== null}
+              onToggle={() => void toggleExternalLookup()}
+            />
+          </div>
         </div>
       </div>
 

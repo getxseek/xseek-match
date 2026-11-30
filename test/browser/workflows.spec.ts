@@ -1024,3 +1024,85 @@ test('API key password errors stay beside the field and a corrected password rec
   );
   expect(errors).toEqual([]);
 });
+
+test('external metadata fallback shows source badge and respects Integrations toggle and env disable', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  let envEnabled = true;
+  await page.route('**/api/match/integrations', async (route) => {
+    if (route.request().method() === 'GET') {
+      const prefEnabled = state.values['xseek-match-external-lookup'] !== 'false';
+      return route.fulfill({
+        json: {
+          connections: [],
+          capabilities: [],
+          externalLookup: {
+            envEnabled,
+            enabled: envEnabled && prefEnabled,
+            providers: { imdb: true, tmdb: true, tvdb: false },
+          },
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        ok: true,
+        failed: 0,
+        fallback: true,
+        fallbackProviders: ['IMDb'],
+        matches: [
+          {
+            key: 'imdb:tt0903747',
+            title: 'Breaking Bad',
+            kind: 'sonarr',
+            id: 0,
+            imdb: 'tt0903747',
+            year: 2008,
+            seasons: [],
+            source: 'IMDb',
+            fallback: true,
+            directMatch: true,
+          },
+        ],
+      },
+    });
+  });
+
+  await page.reload();
+  const input = page.getByRole('combobox');
+  await input.fill('Breaking');
+  await expect(page.getByText('Titles · Fallback')).toBeVisible();
+  await expect(page.getByRole('option')).toContainText('Breaking Bad');
+  await expect(page.getByRole('option')).toContainText('IMDb');
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  const toggle = page.getByRole('switch', { name: 'Enable external title lookup' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect(toggle).toBeEnabled();
+  await expect(page.getByText(/Active: IMDb \(keyless\), TMDB\./)).toBeVisible();
+
+  const audit = await new AxeBuilder({ page })
+    .include('main')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(audit.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual(
+    [],
+  );
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect.poll(() => state.values['xseek-match-external-lookup']).toBe('false');
+
+  envEnabled = false;
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(toggle).toBeDisabled();
+  await expect(
+    page.getByText('Disabled by server environment (EXTERNAL_LOOKUP_ENABLED=false).'),
+  ).toBeVisible();
+  expect(state.errors).toEqual([]);
+});

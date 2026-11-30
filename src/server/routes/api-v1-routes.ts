@@ -180,6 +180,7 @@ async function lookupTitles(
     action: 'lookup',
     title: input.query,
     contentType: input.mediaType,
+    externalFallback: false,
   })) as {
     matches: Array<{
       kind: string;

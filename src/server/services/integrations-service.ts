@@ -1,4 +1,9 @@
 import { join } from 'node:path';
+import {
+  externalLookupKey,
+  isExternalLookupEnabled,
+  isExternalLookupEnvEnabled,
+} from '../../contracts/preferences.js';
 import { connectionFromInput } from '../lib/connection-input.js';
 import type { Indexer } from '../lib/prowlarr-results.js';
 import {
@@ -7,13 +12,33 @@ import {
   type ConnectionRecord as Connection,
   type PublicConnectionRecord as PublicConnection,
 } from '../storage/integrations-store.js';
+import type { IPreferencesStore } from '../storage/preferences-store.js';
 import { probeConnection, requestConnection } from './connection-client.js';
+import { ExternalLookupService } from './external-lookup.js';
 import { QuiFeatures, validateHashes, validateReleases } from './qui-service.js';
 import { SonarrAliases } from './sonarr-aliases.js';
 import { parseLookupRequest, TitleLookup, type LookupTarget } from './title-lookup.js';
+import type { UpstreamPolicy } from './upstream-policy.js';
 import { YataAccounts } from './yata-service.js';
 
 type Input = Record<string, unknown>;
+
+export interface IntegrationsOptions {
+  env?: Record<string, string | undefined>;
+  preferences?: Pick<IPreferencesStore, 'snapshot'>;
+  upstream?: UpstreamPolicy;
+  externalLookup?: ExternalLookupService;
+}
+
+export interface ExternalLookupStatus {
+  envEnabled: boolean;
+  enabled: boolean;
+  providers: {
+    imdb: boolean;
+    tmdb: boolean;
+    tvdb: boolean;
+  };
+}
 
 const MAX_LOOKUP_INSTANCES = 8;
 const CONNECTION_FIELDS = ['kind', 'name', 'baseUrl', 'apiKey', 'enabled'] as const;
@@ -34,10 +59,13 @@ function servesTarget(connection: PublicConnection, target: LookupTarget): boole
 /** Sonarr, Radarr, qui and Yata connections: CRUD, probing, title lookup, qui presence and Yata accounts. */
 export class Integrations {
   private store: IntegrationsStore;
+  private env: Record<string, string | undefined>;
+  private preferences?: Pick<IPreferencesStore, 'snapshot'>;
+  private external: ExternalLookupService;
   private qui = new QuiFeatures(requestConnection);
   private yata = new YataAccounts(requestConnection);
   private aliases = new SonarrAliases(() => this.titles.invalidate());
-  private titles = new TitleLookup(this.aliases);
+  private titles: TitleLookup;
   private operations = new Set<Promise<unknown>>();
   private closing = false;
 
@@ -56,8 +84,25 @@ export class Integrations {
     dataDir: string,
     private probe = probeConnection,
     private indexers: () => Promise<Pick<Indexer, 'id' | 'origin'>[]> = async () => [],
+    options: IntegrationsOptions = {},
   ) {
     this.store = new IntegrationsStore(join(dataDir, 'match.sqlite'));
+    this.env = options.env ?? {};
+    this.preferences = options.preferences;
+    this.external =
+      options.externalLookup ??
+      new ExternalLookupService({ env: this.env, upstream: options.upstream });
+    this.titles = new TitleLookup(this.aliases, this.external);
+  }
+
+  externalLookupStatus(): ExternalLookupStatus {
+    const envEnabled = isExternalLookupEnvEnabled(this.env);
+    const prefValue = this.preferences?.snapshot().values[externalLookupKey];
+    return {
+      envEnabled,
+      enabled: isExternalLookupEnabled(prefValue, this.env),
+      providers: this.external.configuredProviders(),
+    };
   }
 
   list(): PublicConnection[] {
@@ -123,7 +168,8 @@ export class Integrations {
       .filter((connection) => servesTarget(connection, target))
       .slice(0, MAX_LOOKUP_INSTANCES)
       .map((connection) => this.get(connection.id));
-    return this.titles.lookup(title, target, connections);
+    const allowExternal = input.externalFallback !== false && this.externalLookupStatus().enabled;
+    return this.titles.lookup(title, target, connections, { allowExternal });
   }
 
   private releasePresence(input: Input) {

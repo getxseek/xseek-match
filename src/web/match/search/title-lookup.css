@@ -191,8 +191,19 @@
 }
 
 .search-title-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+}
+.search-title-source {
+  font-size: 9px;
+  color: var(--gray-99);
+  border: 1px solid var(--gray-38);
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.4;
 }
 .search-title-suggestions [role='option'] > .search-title-pick {
   width: 14px;
