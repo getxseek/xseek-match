@@ -367,3 +367,35 @@
 .integration-test-button[data-result='failed'] {
   color: var(--danger);
 }
+
+.integration-grab-target {
+  padding-left: 40px;
+}
+.grab-target-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-dd);
+}
+.grab-target-select {
+  height: 35px;
+  max-width: 280px;
+  padding: 0 10px;
+  border: 1px solid var(--gray-33);
+  border-radius: 7px;
+  background: var(--gray-14);
+  color: var(--gray-ee);
+  font: inherit;
+  font-size: 12px;
+}
+.grab-target-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .integration-grab-target {
+    padding-left: 0;
+  }
+  .grab-target-select {
+    max-width: 100%;
+  }
+}

@@ -3,6 +3,28 @@ import { releaseLookupKey } from '../../domain/matching/release-key.js';
 import { parseReleaseName } from '../../parser/parse-release-name.js';
 import { commentEntries, trackerEntry } from '../../tracker-entry.js';
 import { ExpiringCache, InFlight } from '../lib/caching.js';
+import { ConnectionHttpError, postConnectionForm } from './connection-client.js';
+
+export type QuiTorrentPayload =
+  { kind: 'torrent'; data: Uint8Array; filename?: string } | { kind: 'magnet'; magnetUrl: string };
+
+export interface QuiGrabTarget {
+  kind: 'qui';
+  connectionId: string;
+  connectionName: string;
+  instanceId: number;
+  instanceName: string;
+}
+
+export class QuiGrabError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'QuiGrabError';
+  }
+}
 
 type QuiConnection = {
   id: string;
@@ -262,6 +284,50 @@ export function quiSearchTerm(title: string, releases: QuiRelease[]): string | u
   return longest ?? words[0] ?? releases[0]?.title.match(QUI_WORD)?.[0];
 }
 
+export async function addTorrent(
+  connection: QuiConnection,
+  instanceId: number,
+  payload: QuiTorrentPayload,
+  postForm = postConnectionForm,
+): Promise<{ ok: true }> {
+  if (!Number.isSafeInteger(instanceId) || instanceId < 1) {
+    throw new QuiGrabError(400, 'Valid positive integer instanceId is required.');
+  }
+
+  const form = new FormData();
+  if (payload.kind === 'torrent') {
+    const safeName = (payload.filename || 'release')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 120);
+    const base = safeName || 'release';
+    const filename = base.endsWith('.torrent') ? base : `${base}.torrent`;
+    const copy = new Uint8Array(payload.data.byteLength);
+    copy.set(payload.data);
+    form.append('torrent', new Blob([copy], { type: 'application/x-bittorrent' }), filename);
+  } else {
+    if (!payload.magnetUrl.startsWith('magnet:')) {
+      throw new QuiGrabError(400, 'Invalid magnet URL.');
+    }
+    form.append('urls', payload.magnetUrl);
+  }
+
+  try {
+    await postForm(connection, `/api/instances/${instanceId}/torrents`, form);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof QuiGrabError) throw error;
+    if (error instanceof ConnectionHttpError) {
+      if (error.statusCode === 429) throw new QuiGrabError(429, error.message);
+      throw new QuiGrabError(502, error.message);
+    }
+    throw new QuiGrabError(
+      502,
+      error instanceof Error ? error.message : 'Could not send torrent to qui.',
+    );
+  }
+}
+
 export class QuiFeatures {
   private cache = new ExpiringCache<string, any>(100);
   private loads = new InFlight<string, any>();
@@ -326,6 +392,43 @@ export class QuiFeatures {
       async () => parseEnabledQuiClients(await this.request(connection, '/api/instances')),
       false,
     );
+  }
+
+  async listTargets(connections: QuiConnection[]): Promise<{
+    targets: QuiGrabTarget[];
+    failed: Array<{ connectionId: string; connectionName: string }>;
+  }> {
+    const targets: QuiGrabTarget[] = [];
+    const failed: Array<{ connectionId: string; connectionName: string }> = [];
+
+    const results = await Promise.allSettled(
+      connections.slice(0, 8).map(async (connection) => {
+        const clients = await this.fetchClients(connection);
+        return clients.slice(0, 32).map((client) => ({
+          kind: 'qui' as const,
+          connectionId: connection.id,
+          connectionName: connection.name,
+          instanceId: client.id,
+          instanceName: client.name.slice(0, 80),
+        }));
+      }),
+    );
+
+    results.forEach((result, index) => {
+      const connection = connections[index]!;
+      if (result.status === 'fulfilled') {
+        targets.push(...result.value);
+      } else {
+        failed.push({ connectionId: connection.id, connectionName: connection.name });
+      }
+    });
+
+    return { targets, failed };
+  }
+
+  async hasEnabledClient(connection: QuiConnection, instanceId: number): Promise<boolean> {
+    const clients = await this.fetchClients(connection);
+    return clients.some((client) => client.id === instanceId);
   }
 
   async presence(connections: QuiConnection[], hashes: string[]) {

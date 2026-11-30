@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import {
   hashResultGuid,
   indexerConfigSignature,
@@ -6,12 +7,48 @@ import {
   type Indexer,
   type IndexerCacheRecord,
 } from '../lib/prowlarr-results.js';
+import { blockedAddress } from '../lib/safe-url.js';
 import type { SearchCacheStore } from '../storage/search-cache-store.js';
-import { UpstreamPaused, UpstreamPolicy, readJson, retryAfterAt } from './upstream-policy.js';
+import {
+  UpstreamPaused,
+  UpstreamPolicy,
+  readBounded,
+  readJson,
+  retryAfterAt,
+} from './upstream-policy.js';
 import type { ActivityLog } from './activity-log.js';
 
 export const INDEXER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_GRAB_GUID_ENTRIES = 20_000;
+const MAX_TORRENT_BYTES = 10 * 1024 * 1024;
+const MAX_TORRENT_REDIRECTS = 3;
+const BLOCKED_METADATA_HOSTS = new Set(['metadata.google.internal', 'instance-data.ec2.internal']);
+
+export interface GrabSourceEntry {
+  guid: string;
+  downloadUrl?: string;
+  magnetUrl?: string;
+}
+
+export type GrabTorrentPayload =
+  { kind: 'torrent'; data: Uint8Array; filename?: string } | { kind: 'magnet'; magnetUrl: string };
+
+function validateTorrentDownloadUrl(rawUrl: string, baseUrl: string): URL {
+  let url: URL;
+  try {
+    url = new URL(rawUrl, baseUrl);
+  } catch {
+    throw new ProwlarrGrabError(502, 'Unsafe torrent download URL.');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new ProwlarrGrabError(502, 'Unsafe torrent download URL.');
+  }
+  const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (BLOCKED_METADATA_HOSTS.has(hostname) || (isIP(hostname) && blockedAddress(hostname))) {
+    throw new ProwlarrGrabError(502, 'Unsafe torrent download URL.');
+  }
+  return url;
+}
 
 export class ProwlarrGrabError extends Error {
   constructor(
@@ -46,7 +83,7 @@ export class ProwlarrService {
   private indexerCache: IndexerCacheRecord | null = null;
   private indexerFlight: Promise<Indexer[]> | undefined;
   private generation = 0;
-  private grabGuids = new Map<string, string>();
+  private grabGuids = new Map<string, GrabSourceEntry>();
 
   constructor(options: ProwlarrServiceOptions) {
     this.baseUrl = options.baseUrl;
@@ -148,12 +185,127 @@ export class ProwlarrService {
       ) {
         continue;
       }
+
+      let downloadUrl: string | undefined;
+      let magnetUrl: string | undefined;
+      if (
+        typeof item.magnetUrl === 'string' &&
+        item.magnetUrl.startsWith('magnet:') &&
+        item.magnetUrl.length <= 8192
+      ) {
+        magnetUrl = item.magnetUrl;
+      }
+      if (typeof item.downloadUrl === 'string' && item.downloadUrl.length <= 8192) {
+        if (item.downloadUrl.startsWith('magnet:')) {
+          magnetUrl ??= item.downloadUrl;
+        } else if (/^https?:\/\//i.test(item.downloadUrl) || item.downloadUrl.startsWith('/')) {
+          downloadUrl = item.downloadUrl;
+        }
+      }
+
       const key = `${item.indexerId}:${hashResultGuid(item)}`;
       if (this.grabGuids.has(key)) this.grabGuids.delete(key);
       else if (this.grabGuids.size >= MAX_GRAB_GUID_ENTRIES) {
         this.grabGuids.delete(this.grabGuids.keys().next().value!);
       }
-      this.grabGuids.set(key, item.guid);
+      this.grabGuids.set(key, { guid: item.guid, downloadUrl, magnetUrl });
+    }
+  }
+
+  async fetchTorrentPayload(
+    guid: string,
+    indexerId: number,
+    signal?: AbortSignal,
+    filenameHint?: string,
+  ): Promise<GrabTorrentPayload> {
+    if (
+      typeof guid !== 'string' ||
+      !guid.trim() ||
+      guid.length > 4096 ||
+      !Number.isSafeInteger(indexerId) ||
+      indexerId < 1
+    ) {
+      throw new ProwlarrGrabError(400, 'Valid guid and positive integer indexerId are required.');
+    }
+    if (!this.baseUrl || !this.apiKey) {
+      throw new ProwlarrGrabError(503, 'Prowlarr is not connected.');
+    }
+
+    const entry = this.grabGuids.get(`${indexerId}:${guid}`);
+    if (!entry?.downloadUrl) {
+      if (entry?.magnetUrl) return { kind: 'magnet', magnetUrl: entry.magnetUrl };
+      if (guid.startsWith('magnet:')) return { kind: 'magnet', magnetUrl: guid };
+      throw new ProwlarrGrabError(
+        400,
+        'No torrent download or magnet URL is available for this release. Refresh the search and try again.',
+      );
+    }
+
+    const sanitizedBase = this.baseUrl.replace(/\/$/, '');
+    const prowlarrOrigin = new URL(sanitizedBase).origin;
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+    let currentUrl = entry.downloadUrl;
+    try {
+      for (let hop = 0; hop <= MAX_TORRENT_REDIRECTS; hop++) {
+        const targetUrl = validateTorrentDownloadUrl(currentUrl, sanitizedBase);
+        const headers: Record<string, string> =
+          targetUrl.origin === prowlarrOrigin ? { 'X-Api-Key': this.apiKey } : {};
+        const response = await this.upstream.fetch(
+          targetUrl,
+          { headers, signal: requestSignal },
+          'manual',
+        );
+
+        if (response.status >= 300 && response.status < 400) {
+          await response.body?.cancel();
+          const location = response.headers.get('location');
+          if (!location) {
+            throw new ProwlarrGrabError(502, 'Torrent download redirect missing location.');
+          }
+          if (location.startsWith('magnet:')) {
+            return { kind: 'magnet', magnetUrl: location };
+          }
+          if (hop === MAX_TORRENT_REDIRECTS) {
+            throw new ProwlarrGrabError(502, 'Too many redirects while downloading torrent.');
+          }
+          currentUrl = new URL(location, targetUrl).href;
+          continue;
+        }
+
+        if (response.status === 429) {
+          await response.body?.cancel();
+          throw new UpstreamPaused(retryAfterAt(response.headers.get('retry-after')));
+        }
+        if (response.status === 401 || response.status === 403) {
+          await response.body?.cancel();
+          throw new ProwlarrGrabError(502, 'Prowlarr rejected the torrent download request.');
+        }
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new ProwlarrGrabError(
+            502,
+            `Could not download torrent file (HTTP ${response.status}).`,
+          );
+        }
+
+        const data = await readBounded(response, MAX_TORRENT_BYTES);
+        if (!data.byteLength) {
+          throw new ProwlarrGrabError(502, 'Downloaded torrent file was empty.');
+        }
+        return { kind: 'torrent', data, filename: filenameHint };
+      }
+      throw new ProwlarrGrabError(502, 'Too many redirects while downloading torrent.');
+    } catch (error) {
+      if (error instanceof UpstreamPaused || error instanceof ProwlarrGrabError) throw error;
+      if (timeoutSignal.aborted && !signal?.aborted) {
+        throw new ProwlarrGrabError(504, 'Torrent download timed out.');
+      }
+      if (error instanceof Error && error.message === 'Response too large') {
+        throw new ProwlarrGrabError(502, 'Downloaded torrent file exceeds size limit.');
+      }
+      throw new ProwlarrGrabError(502, 'Could not download torrent file from Prowlarr.');
     }
   }
 
@@ -171,7 +323,7 @@ export class ProwlarrService {
       throw new ProwlarrGrabError(503, 'Prowlarr is not connected.');
     }
 
-    const resolvedGuid = this.grabGuids.get(`${indexerId}:${guid}`) ?? guid;
+    const resolvedGuid = this.grabGuids.get(`${indexerId}:${guid}`)?.guid ?? guid;
     const sanitizedBase = this.baseUrl.replace(/\/$/, '');
     const timeoutSignal = AbortSignal.timeout(15_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;

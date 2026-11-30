@@ -1,16 +1,22 @@
+import { createServer, type Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  defaultGrabTarget,
   grabModeDefault,
   grabModeEnabled,
   grabModeKey,
+  grabTargetKey,
+  grabTargetPreference,
   validPreference,
 } from '../src/contracts/preferences';
 import { createApp } from '../src/server/http';
+import { hashResultGuid } from '../src/server/lib/prowlarr-results';
 import { ActivityLog } from '../src/server/services/activity-log';
 import { ProwlarrGrabError, ProwlarrService } from '../src/server/services/prowlarr-service';
+import { addTorrent } from '../src/server/services/qui-service';
 import { UpstreamPaused, UpstreamPolicy } from '../src/server/services/upstream-policy';
 import { SearchCacheStore } from '../src/server/storage/search-cache-store';
 
@@ -395,5 +401,430 @@ describe('POST /api/grab route', () => {
       body: JSON.stringify({ guid: 'g1', indexerId: 2 }),
     });
     expect(unconfigured.status).toBe(503);
+  });
+});
+
+describe('grabTarget preference contract', () => {
+  it('defaults to prowlarr and strictly validates prowlarr and qui targets', () => {
+    expect(defaultGrabTarget).toEqual({ kind: 'prowlarr' });
+    expect(grabTargetPreference({})).toEqual({ kind: 'prowlarr' });
+    expect(
+      grabTargetPreference({
+        [grabTargetKey]: JSON.stringify({ kind: 'qui', connectionId: 'q1', instanceId: 2 }),
+      }),
+    ).toEqual({ kind: 'qui', connectionId: 'q1', instanceId: 2 });
+
+    expect(validPreference(grabTargetKey, JSON.stringify({ kind: 'prowlarr' }))).toBe(true);
+    expect(
+      validPreference(
+        grabTargetKey,
+        JSON.stringify({ kind: 'qui', connectionId: 'q1', instanceId: 2 }),
+      ),
+    ).toBe(true);
+    expect(validPreference(grabTargetKey, JSON.stringify({ kind: 'other' }))).toBe(false);
+    expect(
+      validPreference(
+        grabTargetKey,
+        JSON.stringify({ kind: 'qui', connectionId: '', instanceId: 1 }),
+      ),
+    ).toBe(false);
+    expect(
+      validPreference(
+        grabTargetKey,
+        JSON.stringify({ kind: 'qui', connectionId: 'q1', instanceId: 0 }),
+      ),
+    ).toBe(false);
+    expect(validPreference(grabTargetKey, JSON.stringify({ kind: 'prowlarr', extra: true }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('ProwlarrService.fetchTorrentPayload & qui addTorrent', () => {
+  function makeService(baseUrl = 'http://prowlarr.local', apiKey = 'secret') {
+    const dir = mkdtempSync(join(tmpdir(), 'match-prowlarr-dl-'));
+    cleanups.push(async () => rmSync(dir, { recursive: true, force: true }));
+    return new ProwlarrService({
+      baseUrl,
+      apiKey,
+      upstream: new UpstreamPolicy(),
+      cacheStore: new SearchCacheStore(dir),
+      logger: new ActivityLog(),
+    });
+  }
+
+  it('downloads torrent bytes safely across allowed redirects without leaking X-Api-Key cross-origin', async () => {
+    const calls: Array<{ url: string; apiKey: string | null }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const headers = new Headers(init?.headers);
+      const url = String(input);
+      calls.push({ url, apiKey: headers.get('X-Api-Key') });
+      if (url.startsWith('http://prowlarr.local/')) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'https://cdn.tracker.test/dl/123.torrent' },
+        });
+      }
+      return new Response(Buffer.from('d8:announce10:http://trke'), { status: 200 });
+    });
+
+    const service = makeService();
+    const rawGuid = 'https://tracker.test/details?id=1&passkey=SECRET';
+    service.rememberGrabGuids([
+      {
+        protocol: 'torrent',
+        guid: rawGuid,
+        downloadUrl: 'http://prowlarr.local/1/download?link=abc',
+        indexerId: 3,
+        title: 'Show.S01',
+        size: 1000,
+      },
+    ]);
+
+    const payload = await service.fetchTorrentPayload(
+      hashResultGuid({ guid: rawGuid }),
+      3,
+      undefined,
+      'Show.S01',
+    );
+    expect(payload.kind).toBe('torrent');
+    if (payload.kind === 'torrent') {
+      expect(Buffer.from(payload.data).toString()).toBe('d8:announce10:http://trke');
+    }
+    expect(calls).toEqual([
+      { url: 'http://prowlarr.local/1/download?link=abc', apiKey: 'secret' },
+      { url: 'https://cdn.tracker.test/dl/123.torrent', apiKey: null },
+    ]);
+  });
+
+  it('blocks SSRF metadata redirects and supports magnet redirect or magnetUrl fallback', async () => {
+    const service = makeService();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: 'http://169.254.169.254/latest/meta-data' },
+      }),
+    );
+    service.rememberGrabGuids([
+      {
+        protocol: 'torrent',
+        guid: 'g-ssrf',
+        downloadUrl: 'http://prowlarr.local/1/download',
+        indexerId: 1,
+      },
+      {
+        protocol: 'torrent',
+        guid: 'g-magnet',
+        magnetUrl: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+        indexerId: 2,
+      },
+      {
+        protocol: 'torrent',
+        guid: 'g-redir-magnet',
+        downloadUrl: 'http://prowlarr.local/2/download',
+        indexerId: 3,
+      },
+    ]);
+
+    await expect(
+      service.fetchTorrentPayload(hashResultGuid({ guid: 'g-ssrf' }), 1),
+    ).rejects.toThrow(/Unsafe torrent download URL/);
+
+    await expect(
+      service.fetchTorrentPayload(hashResultGuid({ guid: 'g-magnet' }), 2),
+    ).resolves.toEqual({
+      kind: 'magnet',
+      magnetUrl: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: 'magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98' },
+      }),
+    );
+    await expect(
+      service.fetchTorrentPayload(hashResultGuid({ guid: 'g-redir-magnet' }), 3),
+    ).resolves.toEqual({
+      kind: 'magnet',
+      magnetUrl: 'magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98',
+    });
+  });
+
+  it('addTorrent posts multipart torrent or magnet urls and surfaces 401/403 write-permission error', async () => {
+    const received: Array<{ path: string; bodyText: string; contentType: string; apiKey: string }> =
+      [];
+    let nextStatus = 201;
+
+    const server: Server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      received.push({
+        path: req.url || '/',
+        bodyText: Buffer.concat(chunks).toString('utf8'),
+        contentType: String(req.headers['content-type'] || ''),
+        apiKey: String(req.headers['x-api-key'] || ''),
+      });
+      res.statusCode = nextStatus;
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    cleanups.push(async () => new Promise<void>((resolve) => server.close(() => resolve())));
+
+    const conn = { id: 'qui-1', name: 'Seedbox', baseUrl, apiKey: 'qui-secret-key' };
+
+    await expect(
+      addTorrent(conn, 4, {
+        kind: 'torrent',
+        data: Buffer.from('TORRENT_BYTES'),
+        filename: 'Show.S01',
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(received[0]?.path).toBe('/api/instances/4/torrents');
+    expect(received[0]?.apiKey).toBe('qui-secret-key');
+    expect(received[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/);
+    expect(received[0]?.bodyText).toContain('name="torrent"; filename="Show.S01.torrent"');
+    expect(received[0]?.bodyText).toContain('TORRENT_BYTES');
+
+    nextStatus = 204;
+    await expect(
+      addTorrent(conn, 4, {
+        kind: 'magnet',
+        magnetUrl: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(received[1]?.bodyText).toContain('name="urls"');
+    expect(received[1]?.bodyText).toContain(
+      'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+    );
+
+    nextStatus = 403;
+    await expect(
+      addTorrent(conn, 4, { kind: 'magnet', magnetUrl: 'magnet:?xt=urn:btih:abc' }),
+    ).rejects.toMatchObject({
+      name: 'QuiGrabError',
+      status: 502,
+      message: expect.stringMatching(/Torrents write permission/i),
+    });
+  });
+});
+
+describe('GET /api/grab/targets and POST /api/grab with qui target', () => {
+  async function startMockQui(options?: {
+    instances?: Array<{ id: number; name: string; enabled?: boolean }>;
+    addStatus?: number;
+  }) {
+    const uploads: Array<{ url: string; apiKey: string; contentType: string; body: string }> = [];
+    let addStatus = options?.addStatus ?? 200;
+    const instances = options?.instances ?? [
+      { id: 1, name: 'qBittorrent Main', enabled: true },
+      { id: 2, name: 'Disabled Client', enabled: false },
+    ];
+    const server = createServer(async (req, res) => {
+      if (req.url === '/api/instances' && req.method === 'GET') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(instances));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      uploads.push({
+        url: req.url || '/',
+        apiKey: String(req.headers['x-api-key'] || ''),
+        contentType: String(req.headers['content-type'] || ''),
+        body: Buffer.concat(chunks).toString('utf8'),
+      });
+      res.statusCode = addStatus;
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    cleanups.push(async () => new Promise<void>((resolve) => server.close(() => resolve())));
+    return {
+      baseUrl,
+      uploads,
+      setAddStatus(status: number) {
+        addStatus = status;
+      },
+    };
+  }
+
+  it('requires authentication for GET /api/grab/targets, exposes Prowlarr + enabled qui instances without API keys', async () => {
+    const qui = await startMockQui();
+    const f = await appFixture(() => Response.json([]));
+
+    const unauth = await f.native(f.base + '/api/grab/targets');
+    expect(unauth.status).toBe(401);
+
+    const saved = await f.native(f.base + '/api/match/integrations', {
+      method: 'POST',
+      headers: f.authHeaders(),
+      body: JSON.stringify({
+        action: 'save',
+        kind: 'qui',
+        name: 'Seedbox',
+        baseUrl: qui.baseUrl,
+        apiKey: 'QUI_SECRET_NEVER_EXPOSE',
+        enabled: true,
+      }),
+    });
+    expect(saved.status).toBe(200);
+    const connectionId = (await saved.json()).connection.id as string;
+
+    const res = await f.native(f.base + '/api/grab/targets', {
+      headers: { Cookie: f.cookie },
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('QUI_SECRET_NEVER_EXPOSE');
+    expect(text).not.toContain('prowlarr-secret-key');
+    const data = JSON.parse(text);
+    expect(data.targets).toEqual([
+      {
+        kind: 'prowlarr',
+        connectionId: null,
+        connectionName: 'Prowlarr',
+        instanceId: null,
+        instanceName: 'Configured download client',
+      },
+      {
+        kind: 'qui',
+        connectionId,
+        connectionName: 'Seedbox',
+        instanceId: 1,
+        instanceName: 'qBittorrent Main',
+      },
+    ]);
+  });
+
+  it('grabs torrent bytes and magnet links to qui, surfaces 403 write-permission errors, and rejects invalid targets', async () => {
+    const qui = await startMockQui();
+    const f = await appFixture((url) => {
+      if (url.pathname === '/1/download') {
+        return new Response(Buffer.from('TORRENT_DATA_BYTES'), { status: 200 });
+      }
+      return Response.json([
+        {
+          protocol: 'torrent',
+          guid: 'https://tracker.test/dl?id=1&passkey=PASSKEY_SECRET',
+          downloadUrl: 'http://prowlarr-grab.test/1/download?passkey=PASSKEY_SECRET',
+          indexerId: 5,
+          indexer: 'Alpha',
+          title: 'Show.S01E01.1080p',
+          size: 1_500_000_000,
+        },
+        {
+          protocol: 'torrent',
+          guid: 'https://tracker.test/dl?id=2&passkey=PASSKEY_SECRET',
+          magnetUrl: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+          indexerId: 5,
+          indexer: 'Alpha',
+          title: 'Show.S01E02.1080p',
+          size: 1_500_000_000,
+        },
+      ]);
+    });
+    await f.enableGrabMode(true);
+
+    const saved = await f.native(f.base + '/api/match/integrations', {
+      method: 'POST',
+      headers: f.authHeaders(),
+      body: JSON.stringify({
+        action: 'save',
+        kind: 'qui',
+        name: 'Seedbox',
+        baseUrl: qui.baseUrl,
+        apiKey: 'qui-write-key',
+        enabled: true,
+      }),
+    });
+    const connectionId = (await saved.json()).connection.id as string;
+
+    const searchData = await (
+      await f.native(f.base + '/api/match/search?q=Show', { headers: { Cookie: f.cookie } })
+    ).json();
+    const [torrentRow, magnetRow] = searchData.results as Array<{
+      guid: string;
+      indexerId: number;
+      title: string;
+    }>;
+
+    // 1. .torrent multipart upload
+    const torrentGrab = await f.native(f.base + '/api/grab', {
+      method: 'POST',
+      headers: f.authHeaders(),
+      body: JSON.stringify({
+        guid: torrentRow!.guid,
+        indexerId: torrentRow!.indexerId,
+        title: torrentRow!.title,
+        target: { kind: 'qui', connectionId, instanceId: 1 },
+      }),
+    });
+    expect(torrentGrab.status).toBe(200);
+    expect(qui.uploads[0]?.url).toBe('/api/instances/1/torrents');
+    expect(qui.uploads[0]?.apiKey).toBe('qui-write-key');
+    expect(qui.uploads[0]?.body).toContain('name="torrent"');
+    expect(qui.uploads[0]?.body).toContain('TORRENT_DATA_BYTES');
+
+    // 2. Magnet urls field fallback
+    const magnetGrab = await f.native(f.base + '/api/grab', {
+      method: 'POST',
+      headers: f.authHeaders(),
+      body: JSON.stringify({
+        guid: magnetRow!.guid,
+        indexerId: magnetRow!.indexerId,
+        title: magnetRow!.title,
+        target: { kind: 'qui', connectionId, instanceId: 1 },
+      }),
+    });
+    expect(magnetGrab.status).toBe(200);
+    expect(qui.uploads[1]?.body).toContain('name="urls"');
+    expect(qui.uploads[1]?.body).toContain(
+      'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+    );
+
+    // 3. qui responds 403 missing write scope -> clear error, never 401 session logout
+    qui.setAddStatus(403);
+    const forbidden = await f.native(f.base + '/api/grab', {
+      method: 'POST',
+      headers: f.authHeaders(),
+      body: JSON.stringify({
+        guid: magnetRow!.guid,
+        indexerId: magnetRow!.indexerId,
+        target: { kind: 'qui', connectionId, instanceId: 1 },
+      }),
+    });
+    expect(forbidden.status).toBe(502);
+    expect((await forbidden.json()).error).toMatch(/Torrents write permission/i);
+
+    // 4. Invalid targets and unknown/disabled instances rejected with 400
+    for (const badTarget of [
+      { kind: 'unknown' },
+      { kind: 'prowlarr', connectionId: 'x' },
+      { kind: 'qui', connectionId: '', instanceId: 1 },
+      { kind: 'qui', connectionId, instanceId: 0 },
+      { kind: 'qui', connectionId, instanceId: 2 },
+      { kind: 'qui', connectionId: 'nonexistent', instanceId: 1 },
+    ]) {
+      const bad = await f.native(f.base + '/api/grab', {
+        method: 'POST',
+        headers: f.authHeaders(),
+        body: JSON.stringify({
+          guid: torrentRow!.guid,
+          indexerId: torrentRow!.indexerId,
+          target: badTarget,
+        }),
+      });
+      expect(bad.status).toBe(400);
+    }
+
+    // 5. Activity log has no secrets
+    const logs = await (
+      await f.native(f.base + '/api/match/logs', { headers: { Cookie: f.cookie } })
+    ).text();
+    expect(logs).not.toContain('PASSKEY_SECRET');
+    expect(logs).not.toContain('qui-write-key');
+    expect(logs).toContain('via qui (Seedbox · qBittorrent Main)');
   });
 });

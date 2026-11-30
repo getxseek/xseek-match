@@ -25,7 +25,13 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { grabModeKey } from '../../contracts/preferences';
+import {
+  defaultGrabTarget,
+  grabModeKey,
+  grabTargetKey,
+  parseGrabTargetPreference,
+  type GrabTargetPreference,
+} from '../../contracts/preferences';
 import { decodeResults } from '../../contracts/search';
 import {
   defaultMatching,
@@ -261,6 +267,9 @@ function App() {
   const [customNames, setCustomNames] = useState<Record<string, string>>(loadSavedCustomNames);
   const [saveError, setSaveError] = useState('');
   const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
+  const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
+    () => parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+  );
   const [, setDefinitionsVersion] = useState(0);
 
   function saveMatching(config: MatchingConfig): boolean {
@@ -326,7 +335,12 @@ function App() {
 
   useEffect(() => {
     const onSaveFailed = () => setSaveError('Could not save preferences to SQLite.');
-    const onPreferencesChanged = () => setGrabMode(preferences.getItem(grabModeKey) === 'true');
+    const onPreferencesChanged = () => {
+      setGrabMode(preferences.getItem(grabModeKey) === 'true');
+      setGrabTarget(
+        parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+      );
+    };
     window.addEventListener('preferences-save-error', onSaveFailed);
     window.addEventListener('preferences-changed', onPreferencesChanged);
     return () => {
@@ -481,7 +495,12 @@ function App() {
       const response = await authFetch('/api/grab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guid: row.guid, indexerId: row.indexerId, title: row.title }),
+        body: JSON.stringify({
+          guid: row.guid,
+          indexerId: row.indexerId,
+          title: row.title,
+          target: grabTarget,
+        }),
       });
       const data = await responseJson(response);
       if (grabEpoch.current !== epoch) return;

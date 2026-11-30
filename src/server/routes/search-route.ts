@@ -1,11 +1,13 @@
-import { grabModeEnabled } from '../../contracts/preferences.js';
+import { grabModeEnabled, type GrabTargetPreference } from '../../contracts/preferences.js';
 import {
   isSameOriginRequest,
   readJsonObjectBody,
   sendJson,
   setJsonNoStoreHeaders,
 } from '../lib/http-utils.js';
+import type { Integrations } from '../services/integrations-service.js';
 import { ProwlarrGrabError } from '../services/prowlarr-service.js';
+import { QuiGrabError } from '../services/qui-service.js';
 import {
   SearchFailure,
   SearchService,
@@ -17,6 +19,46 @@ import type { Router } from './router.js';
 
 export interface SearchRouteOptions extends SearchServiceOptions {
   preferences?: IPreferencesStore;
+  integrations?: Integrations;
+}
+
+export interface GrabTargetInfo {
+  kind: 'prowlarr' | 'qui';
+  connectionId: string | null;
+  connectionName: string;
+  instanceId: number | null;
+  instanceName: string;
+}
+
+function parseGrabTarget(rawTarget: unknown): GrabTargetPreference | null {
+  if (rawTarget === undefined) return { kind: 'prowlarr' };
+  if (!rawTarget || typeof rawTarget !== 'object' || Array.isArray(rawTarget)) return null;
+  const target = rawTarget as Record<string, unknown>;
+  if (target.kind === 'prowlarr') {
+    if (Object.entries(target).some(([key, value]) => key !== 'kind' && value !== undefined)) {
+      return null;
+    }
+    return { kind: 'prowlarr' };
+  }
+  if (target.kind === 'qui') {
+    if (
+      Object.keys(target).some((key) => !['kind', 'connectionId', 'instanceId'].includes(key)) ||
+      typeof target.connectionId !== 'string' ||
+      !target.connectionId.trim() ||
+      target.connectionId.length > 128 ||
+      typeof target.instanceId !== 'number' ||
+      !Number.isSafeInteger(target.instanceId) ||
+      target.instanceId < 1
+    ) {
+      return null;
+    }
+    return {
+      kind: 'qui',
+      connectionId: target.connectionId,
+      instanceId: target.instanceId,
+    };
+  }
+  return null;
 }
 
 function sanitizeLogTitle(value: unknown): string | null {
@@ -58,6 +100,31 @@ export function registerSearchRoute(
     }
   });
 
+  router.use('/api/grab/targets', async (req, res) => {
+    setJsonNoStoreHeaders(res);
+    if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET required' });
+
+    const targets: GrabTargetInfo[] = [];
+    if (options.prowlarrBaseUrl && options.env.PROWLARR_API_KEY) {
+      targets.push({
+        kind: 'prowlarr',
+        connectionId: null,
+        connectionName: 'Prowlarr',
+        instanceId: null,
+        instanceName: 'Configured download client',
+      });
+    }
+
+    let failed: Array<{ connectionId: string; connectionName: string }> = [];
+    if (options.integrations) {
+      const qui = await options.integrations.grabTargets();
+      targets.push(...qui.targets);
+      failed = qui.failed;
+    }
+
+    sendJson(res, 200, { targets, failed });
+  });
+
   router.use('/api/grab', async (req, res) => {
     setJsonNoStoreHeaders(res);
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST required' });
@@ -92,6 +159,11 @@ export function registerSearchRoute(
       });
     }
 
+    const target = parseGrabTarget(input.target);
+    if (!target) {
+      return sendJson(res, 400, { error: 'Invalid grab target.' });
+    }
+
     const title = sanitizeLogTitle(input.title);
     const label = title ? `"${title}" (indexer ${indexerId})` : `release (indexer ${indexerId})`;
     const controller = new AbortController();
@@ -101,8 +173,29 @@ export function registerSearchRoute(
     res.once('close', abort);
 
     try {
-      await options.prowlarrService.grabRelease(guid, indexerId, controller.signal);
-      options.logger.log('info', `Grabbed ${label} via Prowlarr`);
+      if (target.kind === 'prowlarr') {
+        await options.prowlarrService.grabRelease(guid, indexerId, controller.signal);
+        options.logger.log('info', `Grabbed ${label} via Prowlarr`);
+      } else {
+        if (!options.integrations) {
+          return sendJson(res, 400, { error: 'No qui integrations are available.' });
+        }
+        const resolved = await options.integrations.resolveQuiTarget(
+          target.connectionId,
+          target.instanceId,
+        );
+        const payload = await options.prowlarrService.fetchTorrentPayload(
+          guid,
+          indexerId,
+          controller.signal,
+          title ?? undefined,
+        );
+        await options.integrations.grabToQui(resolved.connection, target.instanceId, payload);
+        options.logger.log(
+          'info',
+          `Grabbed ${label} via qui (${resolved.connection.name} · ${resolved.instanceName})`,
+        );
+      }
       sendJson(res, 200, { ok: true });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -113,7 +206,7 @@ export function registerSearchRoute(
           String(Math.max(1, Math.ceil((error.until - Date.now()) / 1000))),
         );
         sendJson(res, 429, { error: error.message });
-      } else if (error instanceof ProwlarrGrabError) {
+      } else if (error instanceof ProwlarrGrabError || error instanceof QuiGrabError) {
         sendJson(res, error.status, { error: error.message });
       } else {
         sendJson(res, 502, { error: 'Could not grab the release.' });

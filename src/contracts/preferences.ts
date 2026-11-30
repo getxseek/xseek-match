@@ -6,6 +6,50 @@ export const SEARCH_TTL_MINUTES_DEFAULT = 60;
 export const SEARCH_TTL_MINUTES_MAX = 525_600;
 export const grabModeKey = 'xseek-match-grab-mode';
 export const grabModeDefault = 'false';
+export const grabTargetKey = 'xseek-match-grab-target';
+
+export type GrabTargetPreference =
+  { kind: 'prowlarr' } | { kind: 'qui'; connectionId: string; instanceId: number };
+
+export const defaultGrabTarget: GrabTargetPreference = { kind: 'prowlarr' };
+
+export function parseGrabTargetPreference(
+  value: string | null | undefined,
+): GrabTargetPreference | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.kind === 'prowlarr' && Object.keys(parsed).length === 1) {
+      return { kind: 'prowlarr' };
+    }
+    if (
+      parsed.kind === 'qui' &&
+      Object.keys(parsed).length === 3 &&
+      typeof parsed.connectionId === 'string' &&
+      parsed.connectionId.trim().length > 0 &&
+      parsed.connectionId.length <= 128 &&
+      typeof parsed.instanceId === 'number' &&
+      Number.isSafeInteger(parsed.instanceId) &&
+      parsed.instanceId >= 1
+    ) {
+      return {
+        kind: 'qui',
+        connectionId: parsed.connectionId,
+        instanceId: parsed.instanceId,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function grabTargetPreference(
+  values: Record<string, string | undefined>,
+): GrabTargetPreference {
+  return parseGrabTargetPreference(values[grabTargetKey]) ?? defaultGrabTarget;
+}
 
 export function grabModeEnabled(values: Record<string, string | undefined>): boolean {
   return values[grabModeKey] === 'true';
@@ -24,6 +68,7 @@ export const preferenceKeys = [
   'xseek-match-category',
   'xseek-match-cache-ttl',
   grabModeKey,
+  grabTargetKey,
   themeKey,
 ];
 export function validatePreferences(values: Record<string, string>) {
@@ -48,6 +93,7 @@ export function validatePreferences(values: Record<string, string>) {
     let valid = true;
     if (key === 'xseek-match-strict-arr' || key === grabModeKey)
       valid = typeof parsed === 'boolean';
+    if (key === grabTargetKey) valid = parseGrabTargetPreference(value) !== null;
     if (key === 'xseek-match-page') valid = ['search', 'settings', 'history'].includes(parsed);
     if (key === 'xseek-match-category')
       valid = [

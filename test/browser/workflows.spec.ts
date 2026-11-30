@@ -1030,10 +1030,34 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
 }) => {
   const state = await fixture(page);
   const gib = 1024 ** 3;
-  const grabbedPayloads: Array<{ guid: string; indexerId: number }> = [];
+  const grabbedPayloads: Array<{ guid: string; indexerId: number; target?: unknown }> = [];
   let failFirstGrab = true;
   let releaseGrab!: () => void;
   const grabGate = new Promise<void>((resolve) => (releaseGrab = resolve));
+
+  await page.route('**/api/grab/targets', (route) =>
+    route.fulfill({
+      json: {
+        targets: [
+          {
+            kind: 'prowlarr',
+            connectionId: null,
+            connectionName: 'Prowlarr',
+            instanceId: null,
+            instanceName: 'Configured download client',
+          },
+          {
+            kind: 'qui',
+            connectionId: 'qui-1',
+            connectionName: 'Seedbox',
+            instanceId: 2,
+            instanceName: 'qBittorrent',
+          },
+        ],
+        failed: [],
+      },
+    }),
+  );
 
   await page.route('**/api/match/search**', (route) =>
     route.fulfill({
@@ -1114,7 +1138,7 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await page.route('**/api/grab', async (route) => {
     expect(route.request().headers()['x-csrf-token']).toBe('fixture');
     const body = route.request().postDataJSON();
-    grabbedPayloads.push({ guid: body.guid, indexerId: body.indexerId });
+    grabbedPayloads.push({ guid: body.guid, indexerId: body.indexerId, target: body.target });
     if (failFirstGrab) {
       failFirstGrab = false;
       return route.fulfill({ status: 502, json: { error: 'Prowlarr returned HTTP 500.' } });
@@ -1131,7 +1155,7 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await page.locator('.release-group summary').first().click();
   await expect(page.locator('.grab-button')).toHaveCount(0);
 
-  // Enable Grab mode in Settings -> Integrations
+  // Enable Grab mode in Settings -> Integrations and select qui target
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Integrations', exact: true }).click();
   const toggle = page.getByRole('switch', { name: 'Grab mode', exact: true });
@@ -1139,6 +1163,14 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => state.values['xseek-match-grab-mode']).toBe('true');
+
+  const targetSelect = page.getByLabel('Default grab target', { exact: true });
+  await expect(targetSelect).toBeVisible();
+  await expect(page.getByText(/Torrents write permission/)).toBeVisible();
+  await targetSelect.selectOption('qui:qui-1:2');
+  await expect
+    .poll(() => JSON.parse(state.values['xseek-match-grab-target'] || '{}'))
+    .toEqual({ kind: 'qui', connectionId: 'qui-1', instanceId: 2 });
 
   const settingsAudit = await new AxeBuilder({ page })
     .include('.integrations-panel')
@@ -1187,8 +1219,8 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   releaseGrab();
   await expect(tracker1Row.locator('.grab-status.is-grabbed')).toHaveText(/Grabbed/);
   expect(grabbedPayloads).toEqual([
-    { guid: 'g1', indexerId: 1 },
-    { guid: 'g1', indexerId: 1 },
+    { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
+    { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
   ]);
 
   const actionsAudit = await new AxeBuilder({ page })
