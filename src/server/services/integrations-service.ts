@@ -8,7 +8,15 @@ import {
   type PublicConnectionRecord as PublicConnection,
 } from '../storage/integrations-store.js';
 import { probeConnection, requestConnection } from './connection-client.js';
-import { QuiFeatures, validateHashes, validateReleases } from './qui-service.js';
+import {
+  addTorrent,
+  QuiFeatures,
+  QuiGrabError,
+  validateHashes,
+  validateReleases,
+  type QuiGrabTarget,
+  type QuiTorrentPayload,
+} from './qui-service.js';
 import { SonarrAliases } from './sonarr-aliases.js';
 import { parseLookupRequest, TitleLookup, type LookupTarget } from './title-lookup.js';
 import { YataAccounts } from './yata-service.js';
@@ -107,6 +115,50 @@ export class Integrations {
     return this.enabledConnections()
       .filter((connection) => connection.kind === 'qui')
       .map((connection) => this.get(connection.id));
+  }
+
+  async grabTargets(): Promise<{
+    targets: QuiGrabTarget[];
+    failed: Array<{ connectionId: string; connectionName: string }>;
+  }> {
+    return this.qui.listTargets(this.quiConnections());
+  }
+
+  async resolveQuiTarget(
+    connectionId: string,
+    instanceId: number,
+  ): Promise<{ connection: Connection; instanceName: string }> {
+    const enabled = this.enabledConnections().find(
+      (row) => row.id === connectionId && row.kind === 'qui',
+    );
+    if (!enabled) {
+      throw new QuiGrabError(400, 'Selected qui connection is missing or disabled.');
+    }
+    const connection = this.get(connectionId);
+    let targets: QuiGrabTarget[];
+    try {
+      const listing = await this.qui.listTargets([connection]);
+      if (listing.failed.length) {
+        throw new QuiGrabError(502, `Could not query instances on qui "${connection.name}".`);
+      }
+      targets = listing.targets;
+    } catch (error) {
+      if (error instanceof QuiGrabError) throw error;
+      throw new QuiGrabError(502, `Could not query instances on qui "${connection.name}".`);
+    }
+    const match = targets.find((target) => target.instanceId === instanceId);
+    if (!match) {
+      throw new QuiGrabError(400, 'Selected qui client instance is missing or disabled.');
+    }
+    return { connection, instanceName: match.instanceName };
+  }
+
+  async grabToQui(
+    connection: Connection,
+    instanceId: number,
+    payload: QuiTorrentPayload,
+  ): Promise<{ ok: true }> {
+    return addTorrent(connection, instanceId, payload);
   }
 
   private async trackerAccounts() {

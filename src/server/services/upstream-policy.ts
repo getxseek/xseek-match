@@ -40,7 +40,11 @@ export class OriginPauses {
 export class UpstreamPolicy {
   private pauses = new OriginPauses();
 
-  async fetch(url: string | URL, options: RequestInit = {}): Promise<Response> {
+  async fetch(
+    url: string | URL,
+    options: RequestInit = {},
+    redirect: 'error' | 'manual' = 'error',
+  ): Promise<Response> {
     const origin = new URL(url).origin;
     if (this.pauses.isPaused(origin)) {
       throw new UpstreamPaused(this.pauses.until(origin));
@@ -48,7 +52,7 @@ export class UpstreamPolicy {
 
     const headers = new Headers(options.headers);
     headers.set('User-Agent', XSEEK_USER_AGENT);
-    const response = await fetch(url, { ...options, headers, redirect: 'error' });
+    const response = await fetch(url, { ...options, headers, redirect });
     if (response.status === 429) {
       this.pauses.pause(origin, response.headers.get('retry-after'));
     }

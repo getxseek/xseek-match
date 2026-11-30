@@ -46,7 +46,7 @@ export function useTrackerAccounts(refreshKey: number): TrackerAccounts {
   return accounts;
 }
 
-function formatGib(value: number): string {
+export function formatGib(value: number): string {
   const sign = value < 0 ? '-' : '';
   const size = Math.abs(value);
   return size >= 1024 ? `${sign}${(size / 1024).toFixed(2)} TiB` : `${sign}${size.toFixed(1)} GiB`;

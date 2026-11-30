@@ -144,7 +144,7 @@ export function installApi(
     activeSearches,
   };
   const searchService = new SearchService(searchOptions);
-  registerSearchRoute(router, searchOptions, searchService);
+  registerSearchRoute(router, { ...searchOptions, preferences, integrations }, searchService);
   const keyDb = openDatabase(sqlitePath);
   registerApiV1Routes(router, {
     keys: new ApiKeys(keyDb),

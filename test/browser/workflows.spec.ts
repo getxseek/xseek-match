@@ -1024,3 +1024,218 @@ test('API key password errors stay beside the field and a corrected password rec
   );
   expect(errors).toEqual([]);
 });
+
+test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows grab feedback', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  const gib = 1024 ** 3;
+  const grabbedPayloads: Array<{ guid: string; indexerId: number; target?: unknown }> = [];
+  let failFirstGrab = true;
+  let releaseGrab!: () => void;
+  const grabGate = new Promise<void>((resolve) => (releaseGrab = resolve));
+
+  await page.route('**/api/grab/targets', (route) =>
+    route.fulfill({
+      json: {
+        targets: [
+          {
+            kind: 'prowlarr',
+            connectionId: null,
+            connectionName: 'Prowlarr',
+            instanceId: null,
+            instanceName: 'Configured download client',
+          },
+          {
+            kind: 'qui',
+            connectionId: 'qui-1',
+            connectionName: 'Seedbox',
+            instanceId: 2,
+            instanceName: 'qBittorrent',
+          },
+        ],
+        failed: [],
+      },
+    }),
+  );
+
+  await page.route('**/api/match/search**', (route) =>
+    route.fulfill({
+      json: {
+        results: [
+          { ...rows[0], indexerId: 1, guid: 'g1', size: 60 * gib },
+          { ...rows[1], indexerId: 2, guid: 'g2', size: 10 * gib },
+        ],
+        cached: true,
+      },
+    }),
+  );
+
+  await page.route('**/api/match/integrations', async (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        json: {
+          connections: [],
+          capabilities: ['tv-title-lookup', 'torrent-presence', 'tracker-accounts'],
+        },
+      });
+    }
+    const input = route.request().postDataJSON();
+    if (input.action === 'accounts') {
+      return route.fulfill({
+        json: {
+          accounts: [
+            {
+              indexerId: 1,
+              connection: 'Yata',
+              name: 'Tracker 1',
+              status: 'ok',
+              ratio: 1.2,
+              uploadedGib: 70,
+              downloadedGib: 60,
+              bufferGib: 10,
+              updatedAt: 1783958100,
+            },
+            {
+              indexerId: 2,
+              connection: 'Yata',
+              name: 'Tracker 2',
+              status: 'ok',
+              ratio: 2.0,
+              uploadedGib: 500,
+              downloadedGib: 250,
+              bufferGib: 250,
+              updatedAt: 1783958100,
+            },
+          ],
+          unmatched: [],
+          failed: [],
+        },
+      });
+    }
+    if (input.action === 'release-presence') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          failed: 0,
+          matches: [
+            {
+              resultKey: JSON.stringify([2, 'g2']),
+              evidence: 'entry',
+              hash: 'a'.repeat(40),
+              connection: 'Seedbox',
+              client: 'qBittorrent',
+              state: 'seeding',
+              url: 'http://qui.test/',
+            },
+          ],
+        },
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.route('**/api/grab', async (route) => {
+    expect(route.request().headers()['x-csrf-token']).toBe('fixture');
+    const body = route.request().postDataJSON();
+    grabbedPayloads.push({ guid: body.guid, indexerId: body.indexerId, target: body.target });
+    if (failFirstGrab) {
+      failFirstGrab = false;
+      return route.fulfill({ status: 502, json: { error: 'Prowlarr returned HTTP 500.' } });
+    }
+    await grabGate;
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  await page.evaluate(() => window.dispatchEvent(new Event('integrations-changed')));
+
+  // Off by default: no Grab button
+  await page.getByRole('combobox').fill('Show S01');
+  await page.getByRole('combobox').press('Enter');
+  await page.locator('.release-group summary').first().click();
+  await expect(page.locator('.grab-slot')).toHaveCount(0);
+
+  // Enable Grab mode in Settings -> Integrations and select qui target
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  const toggle = page.getByRole('switch', { name: 'Grab mode', exact: true });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => state.values['xseek-match-grab-mode']).toBe('true');
+
+  const targetSelect = page.getByLabel('Default grab target', { exact: true });
+  await expect(targetSelect).toBeVisible();
+  await expect(page.getByText(/Torrents write permission/)).toBeVisible();
+  await targetSelect.selectOption('qui:qui-1:2');
+  await expect
+    .poll(() => JSON.parse(state.values['xseek-match-grab-target'] || '{}'))
+    .toEqual({ kind: 'qui', connectionId: 'qui-1', instanceId: 2 });
+
+  const settingsAudit = await new AxeBuilder({ page })
+    .include('.integrations-panel')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(
+    settingsAudit.violations.filter((v) => ['critical', 'serious'].includes(v.impact || '')),
+  ).toEqual([]);
+
+  // Back to search results
+  await page.getByRole('button', { name: 'Search page', exact: true }).click();
+  await page.locator('.release-group summary').first().click();
+  const tracker2Row = page.locator('.release-row', { hasText: 'Tracker 2' });
+  const tracker1Row = page.locator('.release-row', { hasText: 'Tracker 1' });
+
+  // Tracker 2 is already in qui -> disabled quiet check icon with explanation
+  const inQuiBtn = tracker2Row.locator('.grab-icon-button.is-present');
+  await expect(inQuiBtn).toBeDisabled();
+  await expect(inQuiBtn).toHaveAttribute('title', /Already in qui/);
+
+  // Tracker 1 has Yata buffer overdraw -> clicking Grab opens inline confirmation popover before sending
+  await tracker1Row.getByRole('button', { name: /^Grab/ }).click();
+  expect(grabbedPayloads).toHaveLength(0);
+  await expect(tracker1Row.locator('.grab-popover-reason')).toContainText('Over buffer');
+  const confirmAudit = await new AxeBuilder({ page })
+    .include('.result-actions')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(
+    confirmAudit.violations.filter((v) => ['critical', 'serious'].includes(v.impact || '')),
+  ).toEqual([]);
+  await tracker1Row.getByRole('button', { name: 'Cancel grab' }).click();
+  expect(grabbedPayloads).toHaveLength(0);
+
+  await tracker1Row.getByRole('button', { name: /^Grab/ }).click();
+  await tracker1Row.getByRole('button', { name: /^Confirm grab/ }).click();
+
+  // First attempt fails -> shows error popover & Retry button
+  await expect(tracker1Row.getByRole('alert')).toContainText('Prowlarr returned HTTP 500.');
+  await tracker1Row
+    .locator('.grab-popover')
+    .getByRole('button', { name: /^Retry grab/ })
+    .click();
+  await tracker1Row.getByRole('button', { name: /^Confirm grab/ }).click();
+
+  // Second attempt stays busy until resolved -> crisp green check icon
+  await expect(tracker1Row.locator('.grab-icon-button.is-busy')).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  releaseGrab();
+  const grabbedIcon = tracker1Row.locator('.grab-icon-status.is-grabbed');
+  await expect(grabbedIcon).toBeVisible();
+  await expect(grabbedIcon).toHaveAttribute('title', /Sent to Seedbox/);
+  expect(grabbedPayloads).toEqual([
+    { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
+    { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
+  ]);
+
+  const actionsAudit = await new AxeBuilder({ page })
+    .include('.result-actions')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(
+    actionsAudit.violations.filter((v) => ['critical', 'serious'].includes(v.impact || '')),
+  ).toEqual([]);
+  expect(state.errors).toEqual([]);
+});

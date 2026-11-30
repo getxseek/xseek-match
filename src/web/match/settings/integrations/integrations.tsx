@@ -1,11 +1,20 @@
-import { Check, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
+import { Check, Download, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  defaultGrabTarget,
+  grabModeKey,
+  grabTargetKey,
+  parseGrabTargetPreference,
+  type GrabTargetPreference,
+} from '../../../../contracts/preferences';
 import { Button } from '../../../components/ui/button';
 import { PasswordInput } from '../../../components/ui/password-input';
+import { SettingsHelp } from '../../../components/ui/settings-help';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
 import { authFetch, responseJson } from '../../auth/auth-client';
+import { preferences } from '../common/preferences';
 import './integrations.css';
 
 type Kind = 'sonarr' | 'radarr' | 'qui' | 'yata';
@@ -21,6 +30,35 @@ type Connection = {
   status: 'connected' | 'failed' | 'unchecked';
   detail: string;
 };
+
+type GrabTargetOption = {
+  kind: 'prowlarr' | 'qui';
+  connectionId: string | null;
+  connectionName: string;
+  instanceId: number | null;
+  instanceName: string;
+};
+
+function encodeGrabTargetValue(target: GrabTargetPreference): string {
+  return target.kind === 'prowlarr'
+    ? 'prowlarr'
+    : `qui:${target.connectionId}:${target.instanceId}`;
+}
+
+function decodeGrabTargetValue(value: string): GrabTargetPreference {
+  if (value.startsWith('qui:')) {
+    const rest = value.slice(4);
+    const split = rest.lastIndexOf(':');
+    if (split > 0) {
+      const connectionId = rest.slice(0, split);
+      const instanceId = Number(rest.slice(split + 1));
+      if (connectionId && Number.isSafeInteger(instanceId) && instanceId >= 1) {
+        return { kind: 'qui', connectionId, instanceId };
+      }
+    }
+  }
+  return defaultGrabTarget;
+}
 
 const SERVICE_KINDS = [
   { value: 'sonarr' as const, label: 'Sonarr' },
@@ -476,10 +514,45 @@ export function IntegrationsPanel() {
   } | null>(null);
   const [prowlarrResult, setProwlarrResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [testingProwlarr, setTestingProwlarr] = useState(false);
+  const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
+  const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
+    () => parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+  );
+  const [grabTargets, setGrabTargets] = useState<GrabTargetOption[]>([]);
+  const [failedGrabTargetSources, setFailedGrabTargetSources] = useState<string[]>([]);
+
+  async function reloadGrabTargets(signal?: AbortSignal) {
+    try {
+      const response = await authFetch('/api/grab/targets', { signal });
+      if (!response.ok || signal?.aborted) return;
+      const data = await responseJson(response);
+      if (signal?.aborted) return;
+      setGrabTargets(Array.isArray(data.targets) ? data.targets : []);
+      setFailedGrabTargetSources(
+        Array.isArray(data.failed)
+          ? data.failed.map((row: { connectionName?: string }) =>
+              String(row.connectionName || 'qui'),
+            )
+          : [],
+      );
+    } catch {}
+  }
+
+  useEffect(() => {
+    const syncGrabPrefs = () => {
+      setGrabMode(preferences.getItem(grabModeKey) === 'true');
+      setGrabTarget(
+        parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+      );
+    };
+    window.addEventListener('preferences-changed', syncGrabPrefs);
+    return () => window.removeEventListener('preferences-changed', syncGrabPrefs);
+  }, []);
 
   async function reloadConnections() {
     const data = await requestIntegrationsApi();
     setConnections(data.connections);
+    void reloadGrabTargets();
     window.dispatchEvent(new Event('integrations-changed'));
   }
 
@@ -522,6 +595,7 @@ export function IntegrationsPanel() {
     let active = true;
     const controller = new AbortController();
     void testProwlarr(controller.signal);
+    void reloadGrabTargets(controller.signal);
 
     void requestIntegrationsApi()
       .then((data) => {
@@ -623,6 +697,91 @@ export function IntegrationsPanel() {
           </div>
           <TestConnectionButton label="Test Prowlarr connection" onTest={() => testProwlarr()} />
         </div>
+        <div className={`integration-row integration-grab-mode ${grabMode ? 'has-target' : ''}`}>
+          <Download size={20} className="integration-logo" aria-hidden="true" />
+          <div className="integration-identity">
+            <strong>
+              Grab mode
+              <SettingsHelp label="Grab mode">
+                Show a Grab button on each search result to send releases directly to Prowlarr or a
+                configured qui instance. Off by default.
+              </SettingsHelp>
+            </strong>
+            <span>Send releases from search results to Prowlarr or a qui instance</span>
+          </div>
+          <div className="integration-row-actions">
+            <SwitchButton
+              label="Grab mode"
+              checked={grabMode}
+              onToggle={() => {
+                const next = !grabMode;
+                setGrabMode(next);
+                void preferences.setItem(grabModeKey, JSON.stringify(next));
+              }}
+            />
+          </div>
+        </div>
+        {grabMode && (
+          <div className="integration-row integration-grab-target">
+            <span className="integration-logo-spacer" aria-hidden="true" />
+            <div className="integration-identity">
+              <label htmlFor="grab-target-select" className="grab-target-label">
+                Default grab target
+              </label>
+              <span>
+                Grabbing to qui sends the torrent directly and requires a qui API key with Torrents
+                write permission.
+              </span>
+              {failedGrabTargetSources.length > 0 && (
+                <small>
+                  Could not load client instances from {failedGrabTargetSources.join(', ')}.
+                </small>
+              )}
+            </div>
+            <div className="integration-row-actions">
+              <select
+                id="grab-target-select"
+                className="grab-target-select"
+                value={encodeGrabTargetValue(grabTarget)}
+                onChange={(event) => {
+                  const next = decodeGrabTargetValue(event.target.value);
+                  setGrabTarget(next);
+                  void preferences.setItem(grabTargetKey, JSON.stringify(next));
+                }}
+              >
+                {!grabTargets.some((option) => option.kind === 'prowlarr') && (
+                  <option value="prowlarr">Prowlarr (configured download client)</option>
+                )}
+                {grabTargets.map((option) => {
+                  const optionValue =
+                    option.kind === 'prowlarr'
+                      ? 'prowlarr'
+                      : `qui:${option.connectionId}:${option.instanceId}`;
+                  const optionLabel =
+                    option.kind === 'prowlarr'
+                      ? 'Prowlarr (configured download client)'
+                      : `qui · ${option.connectionName} — ${option.instanceName}`;
+                  return (
+                    <option key={optionValue} value={optionValue}>
+                      {optionLabel}
+                    </option>
+                  );
+                })}
+                {grabTarget.kind === 'qui' &&
+                  !grabTargets.some(
+                    (option) =>
+                      option.kind === 'qui' &&
+                      option.connectionId === grabTarget.connectionId &&
+                      option.instanceId === grabTarget.instanceId,
+                  ) && (
+                    <option value={encodeGrabTargetValue(grabTarget)}>
+                      qui · Instance #{grabTarget.instanceId} (unavailable)
+                    </option>
+                  )}
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
       {editor === 'new' && (
