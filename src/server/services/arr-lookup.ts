@@ -14,6 +14,8 @@ export type ArrLookupResult = {
   imdb: string | undefined;
   poster: string | undefined;
   seasons: number[];
+  tmdbId?: number;
+  fallback?: boolean;
 };
 
 type ArrConnection = Pick<Connection, 'kind' | 'baseUrl' | 'apiKey' | 'name'>;

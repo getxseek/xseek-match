@@ -32,6 +32,7 @@ export function registerIntegrationsRoute(router: Router, options: IntegrationsR
               .flatMap((connection) => connection.capabilities),
           ),
         ],
+        externalLookup: options.store.externalLookupStatus(),
       });
       return;
     }

@@ -36,3 +36,11 @@ it('only treats thetvdb.com and its subdomains as TheTVDB', () => {
     full: 'https://evilthetvdb.com/banners/posters/81189-22.jpg',
   });
 });
+
+it('requests small IMDb Amazon poster sizes with a preview and original fallback', () => {
+  expect(posterSources('https://m.media-amazon.com/images/M/MV5BMTk3NDE2._V1_.jpg')).toEqual({
+    preview: 'https://m.media-amazon.com/images/M/MV5BMTk3NDE2._V1_SX45_.jpg',
+    full: 'https://m.media-amazon.com/images/M/MV5BMTk3NDE2._V1_SX185_.jpg',
+    fallback: 'https://m.media-amazon.com/images/M/MV5BMTk3NDE2._V1_.jpg',
+  });
+});

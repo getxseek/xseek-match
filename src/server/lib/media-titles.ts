@@ -3,6 +3,7 @@ const ALLOWED_POSTER_HOSTS = new Set([
   'artworks.thetvdb.com',
   'banners.thetvdb.com',
   'www.thetvdb.com',
+  'm.media-amazon.com',
 ]);
 
 function normalizeTitleForRanking(value: string): string {

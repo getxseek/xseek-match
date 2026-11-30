@@ -659,6 +659,7 @@ function App() {
               title: selection.title,
               kind: selection.kind as 'sonarr' | 'radarr',
               id: selection.id,
+              ...(selection.tmdbId ? { tmdbId: selection.tmdbId } : {}),
               imdb: selection.imdb,
               year: selection.year,
               seasons: selection.seasons,
@@ -680,9 +681,12 @@ function App() {
     setResults(null);
 
     try {
+      const hasLookupId = Boolean(
+        selection && (selection.id > 0 || selection.imdb || selection.tmdbId),
+      );
       const idParams =
-        searchMode === 'enriched' && selection
-          ? `&kind=${selection.kind}&id=${selection.id}&numbering=${selection.numbering || 'tvdb'}${selection.imdb ? `&imdb=${encodeURIComponent(selection.imdb)}` : ''}`
+        searchMode === 'enriched' && hasLookupId && selection
+          ? `&kind=${selection.kind}&id=${selection.id}&numbering=${selection.numbering || 'tvdb'}${selection.imdb ? `&imdb=${encodeURIComponent(selection.imdb)}` : ''}${selection.tmdbId && selection.kind === 'sonarr' ? `&tmdb=${selection.tmdbId}` : ''}`
           : '';
       const response = await authFetch(
         `/api/match/search?q=${encodeURIComponent(term)}&exclude=${excluded.join(',')}${idParams}${refresh ? '&refresh=1' : ''}`,

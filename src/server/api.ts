@@ -71,8 +71,12 @@ export function installApi(
     cacheStore,
     logger,
   });
-  const integrations = new Integrations(dataDir, undefined, () =>
-    prowlarrUrl && env.PROWLARR_API_KEY ? prowlarrService.getIndexers() : Promise.resolve([]),
+  const integrations = new Integrations(
+    dataDir,
+    undefined,
+    () =>
+      prowlarrUrl && env.PROWLARR_API_KEY ? prowlarrService.getIndexers() : Promise.resolve([]),
+    { env, preferences, upstream },
   );
 
   const startedAt = Date.now();
