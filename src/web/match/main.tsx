@@ -270,6 +270,7 @@ function App() {
   const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
     () => parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
   );
+  const [grabTargetLabel, setGrabTargetLabel] = useState('Prowlarr');
   const [, setDefinitionsVersion] = useState(0);
 
   function saveMatching(config: MatchingConfig): boolean {
@@ -348,6 +349,41 @@ function App() {
       window.removeEventListener('preferences-changed', onPreferencesChanged);
     };
   }, []);
+
+  useEffect(() => {
+    if (!grabMode || grabTarget.kind === 'prowlarr') {
+      setGrabTargetLabel('Prowlarr');
+      return;
+    }
+    const controller = new AbortController();
+    const loadTargetLabel = () => {
+      void authFetch('/api/grab/targets', { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (controller.signal.aborted || !Array.isArray(data?.targets)) return;
+          const match = data.targets.find(
+            (target: {
+              kind?: string;
+              connectionId?: string;
+              instanceId?: number;
+              connectionName?: string;
+              instanceName?: string;
+            }) =>
+              target.kind === 'qui' &&
+              target.connectionId === grabTarget.connectionId &&
+              target.instanceId === grabTarget.instanceId,
+          );
+          setGrabTargetLabel(match ? `${match.connectionName} — ${match.instanceName}` : 'qui');
+        })
+        .catch(() => {});
+    };
+    loadTargetLabel();
+    window.addEventListener('integrations-changed', loadTargetLabel);
+    return () => {
+      controller.abort();
+      window.removeEventListener('integrations-changed', loadTargetLabel);
+    };
+  }, [grabMode, grabTarget]);
 
   function renameTracker(id: number, value: string): void {
     const next = { ...customNames };
@@ -1140,6 +1176,8 @@ function App() {
             accounts={accounts}
             grabModeEnabled={grabMode}
             grabStates={grabStates}
+            grabTargetLabel={grabTargetLabel}
+            grabTargetKind={grabTarget.kind}
             onGrab={(row) => void grabRelease(row)}
           />
         </main>

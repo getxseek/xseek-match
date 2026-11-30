@@ -49,6 +49,8 @@ type ReleaseRowItemProps = {
   suggestion?: { text: string }[];
   grabModeEnabled?: boolean;
   grabState?: GrabRowState;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
 };
 
@@ -63,6 +65,8 @@ function ReleaseRowItem({
   suggestion,
   grabModeEnabled,
   grabState,
+  grabTargetLabel,
+  grabTargetKind,
   onGrab,
 }: ReleaseRowItemProps) {
   const deviationPercent =
@@ -119,6 +123,8 @@ function ReleaseRowItem({
             quiMatches={quiPresence[quiResultKey(row)] || []}
             account={account}
             state={grabState}
+            targetLabel={grabTargetLabel}
+            targetKind={grabTargetKind}
             onGrab={onGrab}
           />
         )}
@@ -158,6 +164,8 @@ type ReleaseGroupCardProps = {
   accounts: TrackerAccounts;
   grabModeEnabled?: boolean;
   grabStates?: Record<string, GrabRowState>;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
 };
 
@@ -174,6 +182,8 @@ function ReleaseGroupCard({
   accounts,
   grabModeEnabled,
   grabStates,
+  grabTargetLabel,
+  grabTargetKind,
   onGrab,
 }: ReleaseGroupCardProps) {
   const primaryRow = group.rows[0]!;
@@ -261,6 +271,8 @@ function ReleaseGroupCard({
             suggestion={suggestion?.row === row ? suggestion.reasons : undefined}
             grabModeEnabled={grabModeEnabled}
             grabState={grabStates?.[grabRowKey(row)]}
+            grabTargetLabel={grabTargetLabel}
+            grabTargetKind={grabTargetKind}
             onGrab={onGrab}
           />
         ))}
@@ -290,6 +302,8 @@ type ResultsViewProps = {
   accounts: TrackerAccounts;
   grabModeEnabled?: boolean;
   grabStates?: Record<string, GrabRowState>;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
 };
 
@@ -314,6 +328,8 @@ export function ResultsView({
   accounts,
   grabModeEnabled,
   grabStates,
+  grabTargetLabel,
+  grabTargetKind,
   onGrab,
 }: ResultsViewProps) {
   if (results === null) return null;
@@ -382,6 +398,8 @@ export function ResultsView({
               accounts={accounts}
               grabModeEnabled={grabModeEnabled}
               grabStates={grabStates}
+              grabTargetLabel={grabTargetLabel}
+              grabTargetKind={grabTargetKind}
               onGrab={onGrab}
             />
           );

@@ -8,10 +8,10 @@ import {
   LoaderCircle,
   ShieldCheck,
   Triangle,
-  TriangleAlert,
+  X,
 } from 'lucide-react';
 import { isFreeleech, sizeConsistency, type Result } from '../../../domain/matching/group';
-import { preferredQuiMatches, quiResultKey } from '../../../qui-result';
+import { preferredQuiMatches } from '../../../qui-result';
 import { grabImpact, type TrackerAccount } from '../../../tracker-accounts';
 import { formatGib } from './accounts';
 import type { Presence } from './qui';
@@ -198,6 +198,8 @@ export function GrabButton({
   quiMatches,
   account,
   state,
+  targetLabel = 'Prowlarr',
+  targetKind = 'prowlarr',
   onGrab,
 }: {
   row: Result;
@@ -205,39 +207,69 @@ export function GrabButton({
   quiMatches: Presence[];
   account?: TrackerAccount;
   state?: GrabRowState;
+  targetLabel?: string;
+  targetKind?: 'prowlarr' | 'qui';
   onGrab: (row: Result) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [errorDismissed, setErrorDismissed] = useState(false);
+  const slotRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     setConfirming(false);
+    setErrorDismissed(false);
   }, [row.guid, row.indexerId, state?.status]);
 
+  useEffect(() => {
+    if (!confirming) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!slotRef.current?.contains(event.target as Node)) {
+        setConfirming(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setConfirming(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [confirming]);
+
+  const actionVerb = targetKind === 'qui' ? `Grab to ${targetLabel}` : `Grab via ${targetLabel}`;
+
   if (state?.status === 'grabbed') {
+    const sentLabel = `Sent to ${targetLabel}`;
     return (
-      <span
-        className="grab-status is-grabbed"
-        role="status"
-        aria-label={`Grabbed ${row.title} from ${displayName}`}
-      >
-        <Check size={13} />
-        Grabbed
+      <span className="grab-slot">
+        <span
+          className="grab-icon-status is-grabbed"
+          role="status"
+          title={sentLabel}
+          aria-label={`${sentLabel}: ${row.title} from ${displayName}`}
+        >
+          <Check size={15} />
+        </span>
       </span>
     );
   }
 
   if (state?.status === 'grabbing') {
     return (
-      <button
-        type="button"
-        className="grab-button is-busy"
-        disabled
-        aria-busy="true"
-        aria-label={`Grabbing ${row.title} from ${displayName}`}
-      >
-        <LoaderCircle size={13} className="search-spinner" />
-        Grabbing…
-      </button>
+      <span className="grab-slot">
+        <button
+          type="button"
+          className="grab-icon-button is-busy"
+          disabled
+          aria-busy="true"
+          title={`Grabbing via ${targetLabel}…`}
+          aria-label={`Grabbing ${row.title} from ${displayName}`}
+        >
+          <LoaderCircle size={15} className="search-spinner" />
+        </button>
+      </span>
     );
   }
 
@@ -246,16 +278,17 @@ export function GrabButton({
   if (entryMatches.length > 0) {
     const summary = entryMatches.map((match) => `${match.state} in ${match.client}`).join(', ');
     return (
-      <button
-        type="button"
-        className="grab-button is-present"
-        disabled
-        title={`Already in qui (${summary})`}
-        aria-label={`Already in qui: ${summary}`}
-      >
-        <Check size={13} />
-        In qui
-      </button>
+      <span className="grab-slot">
+        <button
+          type="button"
+          className="grab-icon-button is-present"
+          disabled
+          title={`Already in qui (${summary})`}
+          aria-label={`Already in qui: ${summary}`}
+        >
+          <Check size={15} />
+        </button>
+      </span>
     );
   }
 
@@ -280,67 +313,85 @@ export function GrabButton({
 
   const confirmShortLabel = warningReasons.join(' · ');
   const confirmDetail = warningDetails.join(' · ');
-
-  if (confirming && needsConfirm) {
-    return (
-      <span className="grab-confirm" data-qui-key={quiResultKey(row)}>
-        <span className="grab-confirm-reason" title={confirmDetail}>
-          <TriangleAlert size={12} aria-hidden="true" />
-          {confirmShortLabel}
-        </span>
-        <button
-          type="button"
-          className="grab-button is-confirm"
-          aria-label={`Confirm grab for ${row.title} from ${displayName}`}
-          onClick={() => {
-            setConfirming(false);
-            onGrab(row);
-          }}
-        >
-          Confirm
-        </button>
-        <button
-          type="button"
-          className="grab-cancel"
-          aria-label="Cancel grab"
-          onClick={() => setConfirming(false)}
-        >
-          Cancel
-        </button>
-      </span>
-    );
-  }
-
-  if (state?.status === 'error') {
-    return (
-      <span className="grab-error-group">
-        <span className="grab-error" role="alert" title={state.error}>
-          {state.error || 'Grab failed'}
-        </span>
-        <button
-          type="button"
-          className={`grab-button is-error ${needsConfirm ? 'is-warning' : ''}`}
-          title={confirmDetail || 'Retry grab'}
-          aria-label={`Retry grab ${row.title} from ${displayName}`}
-          onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
-        >
-          <Download size={13} />
-          Retry
-        </button>
-      </span>
-    );
-  }
+  const isError = state?.status === 'error';
 
   return (
-    <button
-      type="button"
-      className={`grab-button ${needsConfirm ? 'is-warning' : ''}`}
-      title={confirmDetail || `Grab ${row.title} from ${displayName}`}
-      aria-label={`Grab ${row.title} from ${displayName}${needsConfirm ? ` (${confirmShortLabel})` : ''}`}
-      onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
-    >
-      {needsConfirm ? <TriangleAlert size={13} /> : <Download size={13} />}
-      Grab
-    </button>
+    <span className="grab-slot" ref={slotRef}>
+      <button
+        type="button"
+        className={`grab-icon-button ${isError ? 'is-error' : needsConfirm ? 'is-warning' : ''}`}
+        title={
+          isError
+            ? `${state.error || 'Grab failed'} · Click to retry`
+            : confirmDetail
+              ? `${actionVerb} · ${confirmDetail}`
+              : actionVerb
+        }
+        aria-label={
+          isError
+            ? `Retry grab ${row.title} from ${displayName}`
+            : `${actionVerb}: ${row.title} from ${displayName}${needsConfirm ? ` (${confirmShortLabel})` : ''}`
+        }
+        aria-expanded={needsConfirm ? confirming : undefined}
+        onClick={() => {
+          setErrorDismissed(false);
+          if (needsConfirm) setConfirming((open) => !open);
+          else onGrab(row);
+        }}
+      >
+        <Download size={15} />
+      </button>
+
+      {confirming && needsConfirm && (
+        <div className="grab-popover" role="dialog" aria-label="Confirm grab">
+          <span className="grab-popover-reason" title={confirmDetail}>
+            {confirmShortLabel}
+          </span>
+          <button
+            type="button"
+            className="grab-popover-confirm"
+            aria-label={`Confirm grab for ${row.title} from ${displayName}`}
+            onClick={() => {
+              setConfirming(false);
+              onGrab(row);
+            }}
+          >
+            Grab
+          </button>
+          <button
+            type="button"
+            className="grab-popover-cancel"
+            aria-label="Cancel grab"
+            onClick={() => setConfirming(false)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {isError && !confirming && !errorDismissed && (
+        <div className="grab-popover is-error" role="alert">
+          <span className="grab-popover-error" title={state.error}>
+            {state.error || 'Grab failed'}
+          </span>
+          <button
+            type="button"
+            className="grab-popover-confirm"
+            aria-label={`Retry grab for ${row.title} from ${displayName}`}
+            onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            className="grab-popover-cancel"
+            aria-label="Dismiss error"
+            onClick={() => setErrorDismissed(true)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </span>
   );
 }

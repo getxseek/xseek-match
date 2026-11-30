@@ -697,7 +697,7 @@ export function IntegrationsPanel() {
           </div>
           <TestConnectionButton label="Test Prowlarr connection" onTest={() => testProwlarr()} />
         </div>
-        <div className="integration-row integration-grab-mode">
+        <div className={`integration-row integration-grab-mode ${grabMode ? 'has-target' : ''}`}>
           <Download size={20} className="integration-logo" aria-hidden="true" />
           <div className="integration-identity">
             <strong>
@@ -723,6 +723,7 @@ export function IntegrationsPanel() {
         </div>
         {grabMode && (
           <div className="integration-row integration-grab-target">
+            <span className="integration-logo-spacer" aria-hidden="true" />
             <div className="integration-identity">
               <label htmlFor="grab-target-select" className="grab-target-label">
                 Default grab target

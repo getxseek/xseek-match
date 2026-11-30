@@ -1153,7 +1153,7 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await page.getByRole('combobox').fill('Show S01');
   await page.getByRole('combobox').press('Enter');
   await page.locator('.release-group summary').first().click();
-  await expect(page.locator('.grab-button')).toHaveCount(0);
+  await expect(page.locator('.grab-slot')).toHaveCount(0);
 
   // Enable Grab mode in Settings -> Integrations and select qui target
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -1186,16 +1186,15 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   const tracker2Row = page.locator('.release-row', { hasText: 'Tracker 2' });
   const tracker1Row = page.locator('.release-row', { hasText: 'Tracker 1' });
 
-  // Tracker 2 is already in qui -> disabled "In qui" button with explanation
-  const inQuiBtn = tracker2Row.locator('.grab-button');
+  // Tracker 2 is already in qui -> disabled quiet check icon with explanation
+  const inQuiBtn = tracker2Row.locator('.grab-icon-button.is-present');
   await expect(inQuiBtn).toBeDisabled();
-  await expect(inQuiBtn).toHaveText(/In qui/);
   await expect(inQuiBtn).toHaveAttribute('title', /Already in qui/);
 
-  // Tracker 1 has Yata buffer overdraw -> clicking Grab requires inline confirmation before sending
+  // Tracker 1 has Yata buffer overdraw -> clicking Grab opens inline confirmation popover before sending
   await tracker1Row.getByRole('button', { name: /^Grab/ }).click();
   expect(grabbedPayloads).toHaveLength(0);
-  await expect(tracker1Row.locator('.grab-confirm-reason')).toContainText('Over buffer');
+  await expect(tracker1Row.locator('.grab-popover-reason')).toContainText('Over buffer');
   const confirmAudit = await new AxeBuilder({ page })
     .include('.result-actions')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -1209,15 +1208,23 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await tracker1Row.getByRole('button', { name: /^Grab/ }).click();
   await tracker1Row.getByRole('button', { name: /^Confirm grab/ }).click();
 
-  // First attempt fails -> shows error & Retry button
+  // First attempt fails -> shows error popover & Retry button
   await expect(tracker1Row.getByRole('alert')).toContainText('Prowlarr returned HTTP 500.');
-  await tracker1Row.getByRole('button', { name: /^Retry grab/ }).click();
+  await tracker1Row
+    .locator('.grab-popover')
+    .getByRole('button', { name: /^Retry grab/ })
+    .click();
   await tracker1Row.getByRole('button', { name: /^Confirm grab/ }).click();
 
-  // Second attempt stays in Grabbing… until resolved -> Grabbed
-  await expect(tracker1Row.locator('.grab-button.is-busy')).toHaveText(/Grabbing/);
+  // Second attempt stays busy until resolved -> crisp green check icon
+  await expect(tracker1Row.locator('.grab-icon-button.is-busy')).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
   releaseGrab();
-  await expect(tracker1Row.locator('.grab-status.is-grabbed')).toHaveText(/Grabbed/);
+  const grabbedIcon = tracker1Row.locator('.grab-icon-status.is-grabbed');
+  await expect(grabbedIcon).toBeVisible();
+  await expect(grabbedIcon).toHaveAttribute('title', /Sent to Seedbox/);
   expect(grabbedPayloads).toEqual([
     { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
     { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
