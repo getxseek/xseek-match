@@ -9,6 +9,8 @@ import {
 import { parseReleaseName } from '../../../parser/parse-release-name';
 import type { SearchMode } from '../../../search-history';
 import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
+import { Button } from '../../components/ui/button';
+import { QuickFilterBar, type ActiveFilterPill } from '../search/search-filters';
 import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
@@ -259,6 +261,11 @@ type ResultsViewProps = {
   matching: MatchingConfig;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
+  textFilter: string;
+  onTextFilterChange: (updater: string | ((prev: string) => string)) => void;
+  filterPills: ActiveFilterPill[];
+  hasActiveFilters: boolean;
+  onClearFilters: () => void;
 };
 
 export function ResultsView({
@@ -280,6 +287,11 @@ export function ResultsView({
   matching,
   lastSearch,
   accounts,
+  textFilter,
+  onTextFilterChange,
+  filterPills,
+  hasActiveFilters,
+  onClearFilters,
 }: ResultsViewProps) {
   if (results === null) return null;
 
@@ -291,6 +303,9 @@ export function ResultsView({
           rows: [row],
           evidence: 'single' as const,
         }));
+
+  const showFilterBar =
+    allowedResults.length > 0 || filterPills.length > 0 || textFilter.trim().length > 0;
 
   return (
     <section className="match-results results-arrive" aria-live="polite">
@@ -321,11 +336,29 @@ export function ResultsView({
         </div>
       </div>
 
+      {showFilterBar && (
+        <QuickFilterBar
+          textFilter={textFilter}
+          onTextFilterChange={onTextFilterChange}
+          pills={filterPills}
+          onClearAll={onClearFilters}
+        />
+      )}
+
       {visibleResults.length === 0 && (
         <div className="match-empty">
-          {allowedResults.length
-            ? 'No results match these filters.'
-            : 'No results returned. Try another title or season spelling.'}
+          {allowedResults.length ? (
+            <>
+              <span>No results match these filters.</span>
+              {hasActiveFilters && (
+                <Button variant="outline" size="sm" onClick={onClearFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </>
+          ) : (
+            'No results returned. Try another title or season spelling.'
+          )}
         </div>
       )}
 
