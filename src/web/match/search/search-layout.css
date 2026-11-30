@@ -87,36 +87,40 @@
   }
 }
 
-.results-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  margin-bottom: 16px;
-}
 .quick-filter-field,
 .filter-text-field {
   position: relative;
   display: flex;
   align-items: center;
-  border: 1px solid var(--gray-29);
-  border-radius: 8px;
-  background: var(--gray-10);
-  transition: border-color 0.15s ease;
+  border-radius: 9px;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 .quick-filter-field {
-  flex: 1 1 240px;
-  max-width: 340px;
-  height: 34px;
+  width: 210px;
+  max-width: 100%;
+  height: 31px;
   padding: 0 8px 0 10px;
-  gap: 8px;
+  gap: 6px;
+  border: 1px solid var(--gray-25);
+  background: transparent;
+}
+.quick-filter-field:hover {
+  border-color: var(--gray-38);
+  background: color-mix(in srgb, var(--paper) 2.5%, transparent);
+}
+.quick-filter-field:focus-within {
+  border-color: var(--gray-55);
+  background: var(--gray-10);
 }
 .filter-text-field {
   height: 34px;
   padding: 0 8px 0 10px;
+  border: 1px solid var(--gray-29);
+  border-radius: 8px;
+  background: var(--gray-10);
 }
-.quick-filter-field:focus-within,
 .filter-text-field:focus-within {
   border-color: var(--primary);
 }
@@ -131,9 +135,13 @@
   background: none;
   border: 0;
   color: var(--foreground);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0;
+}
+.filter-text-field input {
   font-size: 12px;
   line-height: 18px;
-  padding: 0;
 }
 .quick-filter-input::placeholder,
 .filter-text-field input::placeholder {
@@ -148,8 +156,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border: 0;
   border-radius: 5px;
   background: none;
@@ -159,8 +167,8 @@
 }
 .quick-filter-clear:hover,
 .filter-text-clear:hover {
-  color: var(--paper);
-  background: var(--gray-24);
+  color: var(--foreground);
+  background: var(--gray-22);
 }
 .quick-filter-clear:focus-visible,
 .filter-text-clear:focus-visible,
@@ -180,17 +188,17 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  flex: 1 1 auto;
+  margin: 8px 0 14px;
 }
 .filter-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--gray-30);
-  background: var(--gray-18);
-  color: var(--gray-dd);
+  border: 1px solid var(--gray-2a);
+  background: var(--gray-1b);
+  color: var(--gray-cc);
   font-size: 11px;
   line-height: 16px;
   transition:
@@ -198,44 +206,46 @@
     background 0.15s ease,
     color 0.15s ease;
 }
-.filter-pill[data-kind='include'] {
-  background: color-mix(in srgb, var(--include-fill) 12.55%, transparent);
-  border-color: color-mix(in srgb, var(--include-line) 50.2%, transparent);
-  color: var(--include-text);
+.filter-pill:hover {
+  border-color: var(--gray-44);
+  color: var(--foreground);
 }
 .filter-pill[data-kind='exclude'] {
-  background: color-mix(in srgb, var(--danger) 9.41%, transparent);
-  border-color: color-mix(in srgb, var(--danger) 50.2%, transparent);
-  color: var(--danger-text);
+  background: color-mix(in srgb, var(--primary) 10%, var(--gray-18));
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--gray-dd);
 }
-.filter-pill[data-kind='filter'] {
-  border-color: color-mix(in srgb, var(--primary) 43.92%, transparent);
-  background: color-mix(in srgb, var(--primary) 9.41%, transparent);
-  color: var(--primary-text);
+.filter-pill[data-kind='exclude']:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, transparent);
+  color: var(--foreground);
 }
-.filter-pill:hover {
-  filter: brightness(1.12);
+.filter-pill-remove {
+  color: var(--gray-88);
+  flex-shrink: 0;
+}
+.filter-pill:hover .filter-pill-remove {
+  color: var(--foreground);
 }
 .filter-pills-clear {
   background: none;
   border: 0;
-  color: var(--gray-aa);
+  color: var(--gray-88);
   font-size: 11px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   border-radius: 6px;
+  transition: color 0.15s ease;
 }
 .filter-pills-clear:hover {
-  color: var(--paper);
-  background: var(--gray-18);
+  color: var(--foreground);
 }
 
 .match-results .match-empty {
   flex-wrap: wrap;
 }
 
-@media (max-width: 600px) {
-  .quick-filter-field {
-    max-width: none;
-    flex-basis: 100%;
+@media (max-width: 700px) {
+  .results-actions .quick-filter-field {
+    flex: 1 1 180px;
+    width: auto;
   }
 }

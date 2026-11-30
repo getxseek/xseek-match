@@ -10,7 +10,11 @@ import { parseReleaseName } from '../../../parser/parse-release-name';
 import type { SearchMode } from '../../../search-history';
 import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
 import { Button } from '../../components/ui/button';
-import { QuickFilterBar, type ActiveFilterPill } from '../search/search-filters';
+import {
+  ActiveFilterPills,
+  QuickFilterInput,
+  type ActiveFilterPill,
+} from '../search/search-filters';
 import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
@@ -319,6 +323,9 @@ export function ResultsView({
           </h2>
         </div>
         <div className="results-actions">
+          {showFilterBar && (
+            <QuickFilterInput textFilter={textFilter} onTextFilterChange={onTextFilterChange} />
+          )}
           <QuiSearchStatus
             state={quiState}
             trackerOnly={mode === 'all'}
@@ -336,14 +343,7 @@ export function ResultsView({
         </div>
       </div>
 
-      {showFilterBar && (
-        <QuickFilterBar
-          textFilter={textFilter}
-          onTextFilterChange={onTextFilterChange}
-          pills={filterPills}
-          onClearAll={onClearFilters}
-        />
-      )}
+      {showFilterBar && <ActiveFilterPills pills={filterPills} onClearAll={onClearFilters} />}
 
       {visibleResults.length === 0 && (
         <div className="match-empty">

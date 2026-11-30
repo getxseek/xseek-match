@@ -346,67 +346,67 @@ export function buildActiveFilterPills(
   return pills;
 }
 
-type QuickFilterBarProps = {
+type QuickFilterInputProps = {
   textFilter: string;
   onTextFilterChange: (updater: string | ((prev: string) => string)) => void;
+};
+
+export function QuickFilterInput({ textFilter, onTextFilterChange }: QuickFilterInputProps) {
+  return (
+    <div className="quick-filter-field">
+      <ListFilter size={13} className="quick-filter-icon" aria-hidden="true" />
+      <input
+        type="text"
+        className="quick-filter-input"
+        aria-label="Filter results"
+        placeholder="Filter results (-exclude)"
+        value={textFilter}
+        onChange={(event) => onTextFilterChange(event.target.value)}
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={200}
+      />
+      {textFilter && (
+        <button
+          type="button"
+          className="quick-filter-clear"
+          aria-label="Clear text filter"
+          onClick={() => onTextFilterChange('')}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+type ActiveFilterPillsProps = {
   pills: ActiveFilterPill[];
   onClearAll?: () => void;
 };
 
-export function QuickFilterBar({
-  textFilter,
-  onTextFilterChange,
-  pills,
-  onClearAll,
-}: QuickFilterBarProps) {
-  return (
-    <div className="results-filter-bar">
-      <div className="quick-filter-field">
-        <ListFilter size={14} className="quick-filter-icon" aria-hidden="true" />
-        <input
-          type="text"
-          className="quick-filter-input"
-          aria-label="Filter results"
-          placeholder="Filter results (e.g. 1080p -REMUX !HEVC)"
-          value={textFilter}
-          onChange={(event) => onTextFilterChange(event.target.value)}
-          spellCheck={false}
-          autoComplete="off"
-          maxLength={200}
-        />
-        {textFilter && (
-          <button
-            type="button"
-            className="quick-filter-clear"
-            aria-label="Clear text filter"
-            onClick={() => onTextFilterChange('')}
-          >
-            <X size={13} />
-          </button>
-        )}
-      </div>
+export function ActiveFilterPills({ pills, onClearAll }: ActiveFilterPillsProps) {
+  if (pills.length === 0) return null;
 
-      {pills.length > 0 && (
-        <div className="active-filter-pills" role="group" aria-label="Active filters">
-          {pills.map((pill) => (
-            <button
-              key={pill.key}
-              type="button"
-              className="filter-pill"
-              data-kind={pill.kind}
-              aria-label={pill.ariaLabel}
-              onClick={pill.onRemove}
-            >
-              <span className="filter-pill-label">{pill.label}</span>
-              <X size={12} aria-hidden="true" />
-            </button>
-          ))}
-          {pills.length > 1 && onClearAll && (
-            <button type="button" className="filter-pills-clear" onClick={onClearAll}>
-              Clear all
-            </button>
-          )}
-        </div>
+  return (
+    <div className="active-filter-pills" role="group" aria-label="Active filters">
+      {pills.map((pill) => (
+        <button
+          key={pill.key}
+          type="button"
+          className="filter-pill"
+          data-kind={pill.kind}
+          aria-label={pill.ariaLabel}
+          onClick={pill.onRemove}
+        >
+          <span className="filter-pill-label">{pill.label}</span>
+          <X size={11} className="filter-pill-remove" aria-hidden="true" />
+        </button>
+      ))}
+      {pills.length > 1 && onClearAll && (
+        <button type="button" className="filter-pills-clear" onClick={onClearAll}>
+          Clear all
+        </button>
       )}
     </div>
   );
