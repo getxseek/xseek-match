@@ -1,4 +1,5 @@
 import {
+  hashResultGuid,
   indexerConfigSignature,
   isFreshIndexerCache,
   parseProwlarrIndexers,
@@ -10,6 +11,17 @@ import { UpstreamPaused, UpstreamPolicy, readJson, retryAfterAt } from './upstre
 import type { ActivityLog } from './activity-log.js';
 
 export const INDEXER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_GRAB_GUID_ENTRIES = 20_000;
+
+export class ProwlarrGrabError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ProwlarrGrabError';
+  }
+}
 
 /** PROWLARR_URL is the legacy name for PROWLARR_BASE_URL. */
 export function prowlarrBaseUrl(env: Record<string, string | undefined>): string | undefined {
@@ -34,6 +46,7 @@ export class ProwlarrService {
   private indexerCache: IndexerCacheRecord | null = null;
   private indexerFlight: Promise<Indexer[]> | undefined;
   private generation = 0;
+  private grabGuids = new Map<string, string>();
 
   constructor(options: ProwlarrServiceOptions) {
     this.baseUrl = options.baseUrl;
@@ -119,6 +132,82 @@ export class ProwlarrService {
     }
 
     return trackers;
+  }
+
+  rememberGrabGuids(rawItems: unknown[]): void {
+    for (const rawItem of rawItems) {
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
+      const item = rawItem as Record<string, unknown>;
+      if (
+        item.protocol !== 'torrent' ||
+        !Number.isSafeInteger(item.indexerId) ||
+        Number(item.indexerId) < 1 ||
+        typeof item.guid !== 'string' ||
+        !item.guid ||
+        item.guid.length > 4096
+      ) {
+        continue;
+      }
+      const key = `${item.indexerId}:${hashResultGuid(item)}`;
+      if (this.grabGuids.has(key)) this.grabGuids.delete(key);
+      else if (this.grabGuids.size >= MAX_GRAB_GUID_ENTRIES) {
+        this.grabGuids.delete(this.grabGuids.keys().next().value!);
+      }
+      this.grabGuids.set(key, item.guid);
+    }
+  }
+
+  async grabRelease(guid: string, indexerId: number, signal?: AbortSignal): Promise<{ ok: true }> {
+    if (
+      typeof guid !== 'string' ||
+      !guid.trim() ||
+      guid.length > 4096 ||
+      !Number.isSafeInteger(indexerId) ||
+      indexerId < 1
+    ) {
+      throw new ProwlarrGrabError(400, 'Valid guid and positive integer indexerId are required.');
+    }
+    if (!this.baseUrl || !this.apiKey) {
+      throw new ProwlarrGrabError(503, 'Prowlarr is not connected.');
+    }
+
+    const resolvedGuid = this.grabGuids.get(`${indexerId}:${guid}`) ?? guid;
+    const sanitizedBase = this.baseUrl.replace(/\/$/, '');
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+    try {
+      const response = await this.upstream.fetch(`${sanitizedBase}/api/v1/search`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Api-Key': this.apiKey,
+        },
+        body: JSON.stringify({ guid: resolvedGuid, indexerId }),
+        signal: requestSignal,
+      });
+
+      if (response.status === 429) {
+        await response.body?.cancel();
+        throw new UpstreamPaused(retryAfterAt(response.headers.get('retry-after')));
+      }
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        throw new ProwlarrGrabError(502, 'Prowlarr rejected the API key.');
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new ProwlarrGrabError(502, `Prowlarr returned HTTP ${response.status}.`);
+      }
+      await response.body?.cancel();
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof UpstreamPaused || error instanceof ProwlarrGrabError) throw error;
+      if (timeoutSignal.aborted && !signal?.aborted) {
+        throw new ProwlarrGrabError(504, 'Prowlarr grab request timed out.');
+      }
+      throw new ProwlarrGrabError(502, 'Could not reach Prowlarr to grab release.');
+    }
   }
 
   async close(): Promise<void> {

@@ -7,16 +7,20 @@ import {
   type ResultGroup,
 } from '../../../domain/matching/group';
 import { parseReleaseName } from '../../../parser/parse-release-name';
+import { quiResultKey } from '../../../qui-result';
 import type { SearchMode } from '../../../search-history';
 import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
 import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
+  GrabButton,
+  grabRowKey,
   IndexerIcon,
   LazyReleaseDetails,
   MatchEvidence,
   ReleaseGroupWatermark,
   SizeConsistency,
+  type GrabRowState,
 } from './result-presenters';
 
 function formatGigabytes(bytes: number): string {
@@ -43,6 +47,9 @@ type ReleaseRowItemProps = {
   quiPresence: Record<string, Presence[]>;
   account?: TrackerAccounts[number];
   suggestion?: { text: string }[];
+  grabModeEnabled?: boolean;
+  grabState?: GrabRowState;
+  onGrab?: (row: Result) => void;
 };
 
 function ReleaseRowItem({
@@ -54,6 +61,9 @@ function ReleaseRowItem({
   quiPresence,
   account,
   suggestion,
+  grabModeEnabled,
+  grabState,
+  onGrab,
 }: ReleaseRowItemProps) {
   const deviationPercent =
     isOutlier && referenceSize ? formatSizeDeviationPercent(row.size, referenceSize) : null;
@@ -102,6 +112,16 @@ function ReleaseRowItem({
       <span>{row.seeders ?? '—'} seeds</span>
 
       <span className="result-actions">
+        {grabModeEnabled && onGrab && (
+          <GrabButton
+            row={row}
+            displayName={displayName}
+            quiMatches={quiPresence[quiResultKey(row)] || []}
+            account={account}
+            state={grabState}
+            onGrab={onGrab}
+          />
+        )}
         {row.infoUrl && /^https?:\/\//i.test(row.infoUrl) ? (
           <a
             href={row.infoUrl}
@@ -112,7 +132,7 @@ function ReleaseRowItem({
             <ExternalLink size={15} />
           </a>
         ) : (
-          <span>—</span>
+          !grabModeEnabled && <span>—</span>
         )}
       </span>
     </div>
@@ -136,6 +156,9 @@ type ReleaseGroupCardProps = {
   quiPresence: Record<string, Presence[]>;
   matching: MatchingConfig;
   accounts: TrackerAccounts;
+  grabModeEnabled?: boolean;
+  grabStates?: Record<string, GrabRowState>;
+  onGrab?: (row: Result) => void;
 };
 
 function ReleaseGroupCard({
@@ -149,6 +172,9 @@ function ReleaseGroupCard({
   quiPresence,
   matching,
   accounts,
+  grabModeEnabled,
+  grabStates,
+  onGrab,
 }: ReleaseGroupCardProps) {
   const primaryRow = group.rows[0]!;
   const trackerCount = new Set(group.rows.map((row) => row.indexerId)).size;
@@ -233,6 +259,9 @@ function ReleaseGroupCard({
             quiPresence={quiPresence}
             account={accounts[row.indexerId]}
             suggestion={suggestion?.row === row ? suggestion.reasons : undefined}
+            grabModeEnabled={grabModeEnabled}
+            grabState={grabStates?.[grabRowKey(row)]}
+            onGrab={onGrab}
           />
         ))}
       </div>
@@ -259,6 +288,9 @@ type ResultsViewProps = {
   matching: MatchingConfig;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
+  grabModeEnabled?: boolean;
+  grabStates?: Record<string, GrabRowState>;
+  onGrab?: (row: Result) => void;
 };
 
 export function ResultsView({
@@ -280,6 +312,9 @@ export function ResultsView({
   matching,
   lastSearch,
   accounts,
+  grabModeEnabled,
+  grabStates,
+  onGrab,
 }: ResultsViewProps) {
   if (results === null) return null;
 
@@ -345,6 +380,9 @@ export function ResultsView({
               quiPresence={quiPresence}
               matching={matching}
               accounts={accounts}
+              grabModeEnabled={grabModeEnabled}
+              grabStates={grabStates}
+              onGrab={onGrab}
             />
           );
         })}

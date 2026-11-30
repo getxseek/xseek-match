@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { Triangle, Layers, Fingerprint, ShieldCheck, Database } from 'lucide-react';
-import { sizeConsistency, type Result } from '../../../domain/matching/group';
+import {
+  Check,
+  Database,
+  Download,
+  Fingerprint,
+  Layers,
+  LoaderCircle,
+  ShieldCheck,
+  Triangle,
+  TriangleAlert,
+} from 'lucide-react';
+import { isFreeleech, sizeConsistency, type Result } from '../../../domain/matching/group';
+import { preferredQuiMatches, quiResultKey } from '../../../qui-result';
+import { grabImpact, type TrackerAccount } from '../../../tracker-accounts';
+import { formatGib } from './accounts';
+import type { Presence } from './qui';
 export function LazyReleaseDetails({
   children,
   flat = false,
@@ -166,5 +180,167 @@ export function IndexerIcon({ src }: { src?: string }) {
         <Database size={12} />
       )}
     </span>
+  );
+}
+
+export type GrabRowState = {
+  status: 'grabbing' | 'grabbed' | 'error';
+  error?: string;
+};
+
+export function grabRowKey(row: Pick<Result, 'indexerId' | 'guid'>): string {
+  return `${row.indexerId}:${row.guid}`;
+}
+
+export function GrabButton({
+  row,
+  displayName,
+  quiMatches,
+  account,
+  state,
+  onGrab,
+}: {
+  row: Result;
+  displayName: string;
+  quiMatches: Presence[];
+  account?: TrackerAccount;
+  state?: GrabRowState;
+  onGrab: (row: Result) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    setConfirming(false);
+  }, [row.guid, row.indexerId, state?.status]);
+
+  if (state?.status === 'grabbed') {
+    return (
+      <span
+        className="grab-status is-grabbed"
+        role="status"
+        aria-label={`Grabbed ${row.title} from ${displayName}`}
+      >
+        <Check size={13} />
+        Grabbed
+      </span>
+    );
+  }
+
+  if (state?.status === 'grabbing') {
+    return (
+      <button
+        type="button"
+        className="grab-button is-busy"
+        disabled
+        aria-busy="true"
+        aria-label={`Grabbing ${row.title} from ${displayName}`}
+      >
+        <LoaderCircle size={13} className="search-spinner" />
+        Grabbing…
+      </button>
+    );
+  }
+
+  const preferredMatches = preferredQuiMatches(quiMatches);
+  const entryMatches = preferredMatches.filter((match) => match.evidence === 'entry');
+  if (entryMatches.length > 0) {
+    const summary = entryMatches.map((match) => `${match.state} in ${match.client}`).join(', ');
+    return (
+      <button
+        type="button"
+        className="grab-button is-present"
+        disabled
+        title={`Already in qui (${summary})`}
+        aria-label={`Already in qui: ${summary}`}
+      >
+        <Check size={13} />
+        In qui
+      </button>
+    );
+  }
+
+  const releaseInQui = preferredMatches.length > 0;
+  const impact = account && grabImpact(account, row.size, isFreeleech(row));
+  const overBuffer = Boolean(impact?.overBuffer);
+  const needsConfirm = overBuffer || releaseInQui;
+
+  const warningReasons: string[] = [];
+  const warningDetails: string[] = [];
+  if (overBuffer && impact?.bufferAfterGib !== undefined) {
+    warningReasons.push('Over buffer');
+    warningDetails.push(`Over buffer by ${formatGib(-impact.bufferAfterGib)}`);
+  }
+  if (releaseInQui) {
+    const quiSummary = preferredMatches
+      .map((match) => `${match.state} in ${match.client}`)
+      .join(', ');
+    warningReasons.push('In qui');
+    warningDetails.push(`Same release in qui (${quiSummary})`);
+  }
+
+  const confirmShortLabel = warningReasons.join(' · ');
+  const confirmDetail = warningDetails.join(' · ');
+
+  if (confirming && needsConfirm) {
+    return (
+      <span className="grab-confirm" data-qui-key={quiResultKey(row)}>
+        <span className="grab-confirm-reason" title={confirmDetail}>
+          <TriangleAlert size={12} aria-hidden="true" />
+          {confirmShortLabel}
+        </span>
+        <button
+          type="button"
+          className="grab-button is-confirm"
+          aria-label={`Confirm grab for ${row.title} from ${displayName}`}
+          onClick={() => {
+            setConfirming(false);
+            onGrab(row);
+          }}
+        >
+          Confirm
+        </button>
+        <button
+          type="button"
+          className="grab-cancel"
+          aria-label="Cancel grab"
+          onClick={() => setConfirming(false)}
+        >
+          Cancel
+        </button>
+      </span>
+    );
+  }
+
+  if (state?.status === 'error') {
+    return (
+      <span className="grab-error-group">
+        <span className="grab-error" role="alert" title={state.error}>
+          {state.error || 'Grab failed'}
+        </span>
+        <button
+          type="button"
+          className={`grab-button is-error ${needsConfirm ? 'is-warning' : ''}`}
+          title={confirmDetail || 'Retry grab'}
+          aria-label={`Retry grab ${row.title} from ${displayName}`}
+          onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
+        >
+          <Download size={13} />
+          Retry
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={`grab-button ${needsConfirm ? 'is-warning' : ''}`}
+      title={confirmDetail || `Grab ${row.title} from ${displayName}`}
+      aria-label={`Grab ${row.title} from ${displayName}${needsConfirm ? ` (${confirmShortLabel})` : ''}`}
+      onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
+    >
+      {needsConfirm ? <TriangleAlert size={13} /> : <Download size={13} />}
+      Grab
+    </button>
   );
 }

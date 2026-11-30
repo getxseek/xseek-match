@@ -4,6 +4,13 @@ import { parseThemePreference, themeKey } from './theme.js';
 export const SEARCH_TTL_MINUTES_MIN = 15;
 export const SEARCH_TTL_MINUTES_DEFAULT = 60;
 export const SEARCH_TTL_MINUTES_MAX = 525_600;
+export const grabModeKey = 'xseek-match-grab-mode';
+export const grabModeDefault = 'false';
+
+export function grabModeEnabled(values: Record<string, string | undefined>): boolean {
+  return values[grabModeKey] === 'true';
+}
+
 export const preferenceKeys = [
   'xseek-match-recent-hidden',
   'xseek-match-strict-arr',
@@ -16,6 +23,7 @@ export const preferenceKeys = [
   'xseek-match-page',
   'xseek-match-category',
   'xseek-match-cache-ttl',
+  grabModeKey,
   themeKey,
 ];
 export function validatePreferences(values: Record<string, string>) {
@@ -38,7 +46,8 @@ export function validatePreferences(values: Record<string, string>) {
         ([id, name]) => /^\d+$/.test(id) && typeof name === 'string' && name.length <= 60,
       );
     let valid = true;
-    if (key === 'xseek-match-strict-arr') valid = typeof parsed === 'boolean';
+    if (key === 'xseek-match-strict-arr' || key === grabModeKey)
+      valid = typeof parsed === 'boolean';
     if (key === 'xseek-match-page') valid = ['search', 'settings', 'history'].includes(parsed);
     if (key === 'xseek-match-category')
       valid = [

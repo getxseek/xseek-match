@@ -40,3 +40,76 @@
 .release-row .original-title {
   color: var(--gray-99);
 }
+
+.grab-button,
+.grab-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--gray-33);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.grab-button:hover:not(:disabled),
+.grab-cancel:hover:not(:disabled) {
+  background: var(--gray-25);
+  border-color: var(--gray-44);
+}
+.grab-button.is-warning {
+  border-color: color-mix(in srgb, var(--warning-muted) 55%, transparent);
+  color: var(--warning-muted);
+}
+.grab-button.is-confirm {
+  background: color-mix(in srgb, var(--danger) 16%, var(--secondary));
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+}
+.grab-button.is-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 26%, var(--secondary));
+  border-color: var(--danger-text);
+}
+.grab-button.is-present {
+  color: var(--positive-text);
+  border-color: color-mix(in srgb, var(--positive-text) 35%, transparent);
+  opacity: 0.75;
+}
+.grab-status.is-grabbed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--positive-text);
+  white-space: nowrap;
+}
+.grab-confirm,
+.grab-error-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.grab-confirm-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--warning-muted);
+  white-space: nowrap;
+}
+.grab-error {
+  font-size: 10px;
+  color: var(--danger-text);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

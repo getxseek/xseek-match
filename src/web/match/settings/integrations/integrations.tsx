@@ -1,11 +1,14 @@
-import { Check, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
+import { Check, Download, LoaderCircle, Pencil, Plug, Plus, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { grabModeKey } from '../../../../contracts/preferences';
 import { Button } from '../../../components/ui/button';
 import { PasswordInput } from '../../../components/ui/password-input';
+import { SettingsHelp } from '../../../components/ui/settings-help';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
 import { authFetch, responseJson } from '../../auth/auth-client';
+import { preferences } from '../common/preferences';
 import './integrations.css';
 
 type Kind = 'sonarr' | 'radarr' | 'qui' | 'yata';
@@ -476,6 +479,13 @@ export function IntegrationsPanel() {
   } | null>(null);
   const [prowlarrResult, setProwlarrResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [testingProwlarr, setTestingProwlarr] = useState(false);
+  const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
+
+  useEffect(() => {
+    const syncGrabMode = () => setGrabMode(preferences.getItem(grabModeKey) === 'true');
+    window.addEventListener('preferences-changed', syncGrabMode);
+    return () => window.removeEventListener('preferences-changed', syncGrabMode);
+  }, []);
 
   async function reloadConnections() {
     const data = await requestIntegrationsApi();
@@ -622,6 +632,30 @@ export function IntegrationsPanel() {
             <span>{prowlarr?.prowlarrHost || 'Not configured'}</span>
           </div>
           <TestConnectionButton label="Test Prowlarr connection" onTest={() => testProwlarr()} />
+        </div>
+        <div className="integration-row integration-grab-mode">
+          <Download size={20} className="integration-logo" aria-hidden="true" />
+          <div className="integration-identity">
+            <strong>
+              Grab mode
+              <SettingsHelp label="Grab mode">
+                Show a Grab button on each search result to send releases through Prowlarr to its
+                configured download client. Off by default.
+              </SettingsHelp>
+            </strong>
+            <span>Send releases to Prowlarr’s configured download client from search results</span>
+          </div>
+          <div className="integration-row-actions">
+            <SwitchButton
+              label="Grab mode"
+              checked={grabMode}
+              onToggle={() => {
+                const next = !grabMode;
+                setGrabMode(next);
+                void preferences.setItem(grabModeKey, JSON.stringify(next));
+              }}
+            />
+          </div>
         </div>
       </div>
 

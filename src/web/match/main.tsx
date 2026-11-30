@@ -25,6 +25,7 @@ import {
   useState,
   type FormEvent,
 } from 'react';
+import { grabModeKey } from '../../contracts/preferences';
 import { decodeResults } from '../../contracts/search';
 import {
   defaultMatching,
@@ -50,7 +51,7 @@ import '../styles.css';
 import { authFetch, responseJson } from './auth/auth-client';
 import { ActivityPanel } from './results/activity';
 import { useQuiPresence } from './results/qui';
-import { IndexerIcon } from './results/result-presenters';
+import { grabRowKey, IndexerIcon, type GrabRowState } from './results/result-presenters';
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
 import { useTrackerAccounts } from './results/accounts';
@@ -259,6 +260,7 @@ function App() {
   );
   const [customNames, setCustomNames] = useState<Record<string, string>>(loadSavedCustomNames);
   const [saveError, setSaveError] = useState('');
+  const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
   const [, setDefinitionsVersion] = useState(0);
 
   function saveMatching(config: MatchingConfig): boolean {
@@ -324,8 +326,13 @@ function App() {
 
   useEffect(() => {
     const onSaveFailed = () => setSaveError('Could not save preferences to SQLite.');
+    const onPreferencesChanged = () => setGrabMode(preferences.getItem(grabModeKey) === 'true');
     window.addEventListener('preferences-save-error', onSaveFailed);
-    return () => window.removeEventListener('preferences-save-error', onSaveFailed);
+    window.addEventListener('preferences-changed', onPreferencesChanged);
+    return () => {
+      window.removeEventListener('preferences-save-error', onSaveFailed);
+      window.removeEventListener('preferences-changed', onPreferencesChanged);
+    };
   }, []);
 
   function renameTracker(id: number, value: string): void {
@@ -458,6 +465,42 @@ function App() {
   const quiPresence = quiState.matches;
   const [quiOnly, setQuiOnly] = useState(false);
   useEffect(() => setQuiOnly(false), [results]);
+
+  const [grabStates, setGrabStates] = useState<Record<string, GrabRowState>>({});
+  const grabEpoch = useRef(0);
+  useEffect(() => {
+    grabEpoch.current++;
+    setGrabStates({});
+  }, [results]);
+
+  async function grabRelease(row: Result): Promise<void> {
+    const key = grabRowKey(row);
+    const epoch = grabEpoch.current;
+    setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbing' } }));
+    try {
+      const response = await authFetch('/api/grab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guid: row.guid, indexerId: row.indexerId, title: row.title }),
+      });
+      const data = await responseJson(response);
+      if (grabEpoch.current !== epoch) return;
+      if (!response.ok) {
+        setGrabStates((prev) => ({
+          ...prev,
+          [key]: { status: 'error', error: data.error || 'Grab failed' },
+        }));
+        return;
+      }
+      setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbed' } }));
+    } catch (err) {
+      if (grabEpoch.current !== epoch) return;
+      setGrabStates((prev) => ({
+        ...prev,
+        [key]: { status: 'error', error: err instanceof Error ? err.message : 'Grab failed' },
+      }));
+    }
+  }
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1076,6 +1119,9 @@ function App() {
             matching={matching}
             lastSearch={lastSearch}
             accounts={accounts}
+            grabModeEnabled={grabMode}
+            grabStates={grabStates}
+            onGrab={(row) => void grabRelease(row)}
           />
         </main>
       )}
