@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { connectionFromInput } from '../lib/connection-input.js';
+import type { AtRestCipher } from '../lib/crypto-at-rest.js';
 import type { Indexer } from '../lib/prowlarr-results.js';
 import {
   IntegrationsStore,
@@ -56,8 +57,9 @@ export class Integrations {
     dataDir: string,
     private probe = probeConnection,
     private indexers: () => Promise<Pick<Indexer, 'id' | 'origin'>[]> = async () => [],
+    cipher: AtRestCipher | null = null,
   ) {
-    this.store = new IntegrationsStore(join(dataDir, 'match.sqlite'));
+    this.store = new IntegrationsStore(join(dataDir, 'match.sqlite'), cipher);
   }
 
   list(): PublicConnection[] {

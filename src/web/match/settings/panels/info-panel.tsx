@@ -20,6 +20,7 @@ type AppInfo = {
   preferences: string;
   cacheLocation: string;
   authentication: string;
+  encryptionAtRest?: 'enabled' | 'plaintext';
 };
 
 type InfoCard = { title: string; rows: Array<[label: string, value: ReactNode]> };
@@ -113,6 +114,10 @@ export function InfoPanel() {
               title: 'Storage & cache',
               rows: [
                 ['Preferences', info.preferences],
+                [
+                  'Encryption at rest',
+                  info.encryptionAtRest === 'enabled' ? 'Enabled (AES-256-GCM)' : 'Plaintext',
+                ],
                 ['Cache location', info.cacheLocation],
                 ['Indexer & icon cache', `${info.indexerCacheHours} hours`],
                 [

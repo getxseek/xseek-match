@@ -35,6 +35,7 @@ export interface SystemInfoParams {
   indexerCachedAt: number | null;
   indexerCount: number | null;
   dataDir: string;
+  encryptionAtRest?: 'enabled' | 'plaintext';
 }
 
 export function buildSystemInfo(params: SystemInfoParams) {
@@ -62,5 +63,6 @@ export function buildSystemInfo(params: SystemInfoParams) {
     preferences: `SQLite · ${join(params.dataDir, 'match.sqlite')}`,
     cacheLocation: join(params.dataDir, 'match-cache'),
     authentication: 'Owner login · server-side sessions',
+    encryptionAtRest: params.encryptionAtRest ?? 'plaintext',
   };
 }
