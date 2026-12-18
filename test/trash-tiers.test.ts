@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { validPreference } from '../src/contracts/preferences';
 import type { Result } from '../src/contracts/search';
+import { dictionarryTiers } from '../src/domain/trash/dictionarry';
+import { dictionarrySnapshot } from '../src/domain/trash/dictionarry.generated';
 import { trashSnapshot } from '../src/domain/trash/formats.generated';
 import {
   classifyContent,
@@ -69,7 +71,14 @@ describe('TRaSH tiers', () => {
         { kind: 'group', value: '^(B)$' },
       ],
     };
-    const release = { title: 't', group: 'B', source: 9, resolution: 1080, modifier: 0 };
+    const release = {
+      title: 't',
+      group: 'B',
+      source: 9,
+      resolution: 1080,
+      modifier: 0,
+      releaseType: 0,
+    };
     expect(formatMatches(format, release)).toBe(true);
     expect(formatMatches(format, { ...release, resolution: 2160 })).toBe(false);
     expect(formatMatches(format, { ...release, source: 7 })).toBe(false);
@@ -83,10 +92,62 @@ describe('TRaSH tiers', () => {
     expect(shortLabel('LQ (Release Title)')).toBe('LQ');
     expect(shortLabel('Anime LQ Groups')).toBe('LQ');
     expect(shortLabel('WEB Scene')).toBe('WEB Scene');
+    expect(shortLabel('1080p Quality Tier 2')).toBe('1080p T2');
+    expect(shortLabel('WEB-DL MoVie Tier 1')).toBe('WEB T1');
+    expect(shortLabel('1080p Efficient Movie Bluray Tier 3')).toBe('BD T3');
+    expect(shortLabel('Remux Tier 1')).toBe('Remux T1');
+    expect(shortLabel('Banned Groups (Release Title)')).toBe('Banned');
   });
 
-  it('stores the toggle as a boolean preference', () => {
-    expect(validPreference('xseek-match-trash', 'true')).toBe(true);
-    expect(validPreference('xseek-match-trash', '"yes"')).toBe(false);
+  it('stores the tier source and profile', () => {
+    const value = (tiers: object) => JSON.stringify(tiers);
+    expect(
+      validPreference(
+        'xseek-match-tiers',
+        value({ enabled: true, source: 'dictionarry', profile: '1080p Quality' }),
+      ),
+    ).toBe(true);
+    expect(
+      validPreference('xseek-match-tiers', value({ enabled: true, source: 'other', profile: '' })),
+    ).toBe(false);
+    expect(validPreference('xseek-match-tiers', 'true')).toBe(false);
+  });
+});
+
+describe('Dictionarry tiers', () => {
+  function dictionarryRank(title: string, profile: string) {
+    const parsed = parseReleaseName(title);
+    const content = classifyContent(parsed, [row(title)]);
+    return rankRelease(dictionarryTiers(dictionarrySnapshot, profile), title, parsed, content);
+  }
+
+  it.each([
+    ['Some.Movie.2024.1080p.BluRay.x264-DON', '1080p Quality', '1080p T1'],
+    ['Some.Movie.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX', '1080p Quality', 'WEB T1'],
+    ['Some.Show.S01.1080p.WEB-DL.DDP5.1.H.264-NTb', '1080p Quality', 'WEB T1'],
+    ['Some.Movie.2024.1080p.BluRay.x264-YIFY', '1080p Quality', 'Banned'],
+    ['Some.Movie.2024.2160p.UHD.BluRay.x265-SPHD', '2160p Quality', '2160p T4'],
+  ])('%s with %s → %s', (title, profile, label) => {
+    expect(dictionarryRank(title, profile)?.label).toBe(label);
+  });
+
+  it('scores by the chosen profile and names it', () => {
+    const title = 'Some.Movie.2024.2160p.UHD.BluRay.x265-SPHD';
+    expect(dictionarryRank(title, '1080p Quality')).toBeNull();
+    const ranked = dictionarryRank(title, '2160p Quality');
+    expect(ranked?.source).toBe('Dictionarry 2160p Quality');
+    expect(ranked!.score).toBeGreaterThan(
+      dictionarryRank('Some.Movie.2024.1080p.BluRay.x264-DON', '2160p Quality')!.score,
+    );
+  });
+
+  it('marks banned groups as negative', () => {
+    expect(
+      dictionarryRank('Some.Movie.2024.1080p.BluRay.x264-YIFY', '1080p Quality')!.score,
+    ).toBeLessThan(0);
+  });
+
+  it('falls back to the default profile for an unknown name', () => {
+    expect(dictionarryTiers(dictionarrySnapshot, 'Gone').name).toBe('Dictionarry 1080p Quality');
   });
 });

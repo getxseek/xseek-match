@@ -53,7 +53,7 @@ import { useQuiPresence } from './results/qui';
 import { IndexerIcon } from './results/result-presenters';
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
-import { useTrashEnabled, useTrashRanks, useTrashSnapshot } from './results/trash';
+import { useTierSettings, useTierSnapshot, useTrashRanks } from './results/trash';
 import { useTrackerAccounts } from './results/accounts';
 import {
   matchesSearchResultFilters,
@@ -623,7 +623,7 @@ function App() {
     [visibleResults, matching, parsedByRow],
   );
 
-  const trashSnapshot = useTrashSnapshot(useTrashEnabled());
+  const trashSnapshot = useTierSnapshot(useTierSettings());
   const trashRanks = useTrashRanks(
     trashSnapshot,
     groups,

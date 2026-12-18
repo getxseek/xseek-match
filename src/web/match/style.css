@@ -1910,7 +1910,8 @@ html {
   flex-shrink: 0;
   height: 38px;
 }
-.log-level-chips button {
+.log-level-chips button,
+.tier-chips button {
   height: 32px;
   padding: 0 13px;
   border: 1px solid var(--gray-30);
@@ -1921,7 +1922,8 @@ html {
   font-size: 12px;
   line-height: 1;
 }
-.log-level-chips button[aria-pressed='true'] {
+.log-level-chips button[aria-pressed='true'],
+.tier-chips button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--primary) 9.41%, transparent);
   border-color: color-mix(in srgb, var(--primary) 37.65%, transparent);
   color: var(--primary-text);
@@ -2263,6 +2265,12 @@ html {
 }
 .strict-arr-setting + .strict-arr-setting {
   border-top: 1px solid var(--gray-20);
+}
+.tier-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
 }
 
 .deviation-stepper {

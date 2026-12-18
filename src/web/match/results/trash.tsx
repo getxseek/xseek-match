@@ -8,36 +8,66 @@ import {
   type TrashRank,
   type TrashSnapshot,
 } from '../../../domain/trash/trash-tiers';
+import {
+  DEFAULT_DICTIONARRY_PROFILE,
+  dictionarryTiers,
+  type DictionarrySnapshot,
+} from '../../../domain/trash/dictionarry';
 import type { ParsedRelease } from '../../../parser/types';
 import { preferences } from '../settings/common/preferences';
 
-export const TRASH_PREFERENCE = 'xseek-match-trash';
+export const TIERS_PREFERENCE = 'xseek-match-tiers';
 
-export function useTrashEnabled(): boolean {
-  const read = () => preferences.getItem(TRASH_PREFERENCE) === 'true';
-  const [enabled, setEnabled] = useState(read);
+export type TierSource = 'trash' | 'dictionarry';
+export type TierSettings = { enabled: boolean; source: TierSource; profile: string };
+
+export function readTierSettings(): TierSettings {
+  const fallback: TierSettings = {
+    enabled: false,
+    source: 'trash',
+    profile: DEFAULT_DICTIONARRY_PROFILE,
+  };
+  try {
+    return { ...fallback, ...JSON.parse(preferences.getItem(TIERS_PREFERENCE) ?? '{}') };
+  } catch {
+    return fallback;
+  }
+}
+
+export function useTierSettings(): TierSettings {
+  const [settings, setSettings] = useState(readTierSettings);
   useEffect(() => {
-    const sync = () => setEnabled(read());
+    const sync = () => setSettings(readTierSettings());
     window.addEventListener('preferences-changed', sync);
     return () => window.removeEventListener('preferences-changed', sync);
   }, []);
-  return enabled;
+  return settings;
 }
 
-/** The format data is loaded only once tiers are turned on. */
-export function useTrashSnapshot(enabled: boolean): TrashSnapshot | null {
-  const [snapshot, setSnapshot] = useState<TrashSnapshot | null>(null);
+/** The format data is loaded only once tiers are turned on, and only for the chosen source. */
+export function useTierSnapshot({ enabled, source, profile }: TierSettings): TrashSnapshot | null {
+  const [trash, setTrash] = useState<TrashSnapshot | null>(null);
+  const [dictionarry, setDictionarry] = useState<DictionarrySnapshot | null>(null);
+  const wanted = enabled ? source : null;
   useEffect(() => {
-    if (!enabled || snapshot) return;
     let live = true;
-    void import('../../../domain/trash/formats.generated').then((module) => {
-      if (live) setSnapshot(module.trashSnapshot);
-    });
+    if (wanted === 'trash' && !trash)
+      void import('../../../domain/trash/formats.generated').then((module) => {
+        if (live) setTrash(module.trashSnapshot);
+      });
+    if (wanted === 'dictionarry' && !dictionarry)
+      void import('../../../domain/trash/dictionarry.generated').then((module) => {
+        if (live) setDictionarry(module.dictionarrySnapshot);
+      });
     return () => {
       live = false;
     };
-  }, [enabled, snapshot]);
-  return enabled ? snapshot : null;
+  }, [wanted, trash, dictionarry]);
+  return useMemo(() => {
+    if (wanted === 'trash') return trash;
+    if (wanted === 'dictionarry' && dictionarry) return dictionarryTiers(dictionarry, profile);
+    return null;
+  }, [wanted, trash, dictionarry, profile]);
 }
 
 /** Ranks keyed by each card's first row, for grouped and flat views alike. */
@@ -83,6 +113,7 @@ export function TrashBadge({ rank }: { rank: TrashRank }) {
 
 /** `TRaSH Sonarr anime: Anime Web Tier 05 (+200)`, for a tooltip. */
 export function describeTrashRank(rank: TrashRank): string {
-  const profile = `${CONTENT_LABEL[rank.content.kind]}${rank.content.anime ? ' anime' : ''}`;
-  return `TRaSH ${profile}: ${rank.formats.join(', ')} (${rank.score > 0 ? '+' : ''}${rank.score})`;
+  const app = CONTENT_LABEL[rank.content.kind];
+  const profile = rank.source === 'TRaSH' && rank.content.anime ? `${app} anime` : app;
+  return `${rank.source} ${profile}: ${rank.formats.join(', ')} (${rank.score > 0 ? '+' : ''}${rank.score})`;
 }

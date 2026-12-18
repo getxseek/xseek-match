@@ -7,7 +7,7 @@ import type { Result } from '../../contracts/search.js';
 import { isDatedTvSlice, isMovieSlice } from '../matching/release-key.js';
 
 export type TrashSpec = {
-  kind: 'source' | 'resolution' | 'modifier' | 'group' | 'title';
+  kind: 'source' | 'resolution' | 'modifier' | 'group' | 'title' | 'releaseType';
   value: number | string;
   negate?: boolean;
   required?: boolean;
@@ -15,6 +15,8 @@ export type TrashSpec = {
 export type TrashFormat = { name: string; score: number; specs: TrashSpec[] };
 type TrashProfiles = { standard: TrashFormat[]; anime: TrashFormat[] };
 export type TrashSnapshot = {
+  /** Shown in tooltips; TRaSH when absent. */
+  name?: string;
   commit: string;
   date: string;
   radarr: TrashProfiles;
@@ -33,6 +35,8 @@ export type TrashRank = {
   /** TRaSH format names that matched, highest absolute score first. */
   formats: string[];
   content: ContentType;
+  /** `TRaSH` or `Dictionarry 1080p Quality`. */
+  source: string;
 };
 
 const ANIME_CATEGORY = 5070;
@@ -133,12 +137,19 @@ function radarrModifier(parsed: ParsedRelease): number {
   return 0;
 }
 
+/** Sonarr `ReleaseType`: SingleEpisode 1, MultiEpisode 2, SeasonPack 3. */
+function sonarrReleaseType(parsed: ParsedRelease): number {
+  if (parsed.episode == null) return parsed.isPack ? 3 : 0;
+  return parsed.episodeEnd != null && parsed.episodeEnd !== parsed.episode ? 2 : 1;
+}
+
 type Release = {
   title: string;
   group: string | null;
   source: number;
   resolution: number;
   modifier: number;
+  releaseType: number;
 };
 
 const patterns = new Map<string, RegExp>();
@@ -162,6 +173,9 @@ function specMatches(spec: TrashSpec, release: Release): boolean {
       break;
     case 'modifier':
       hit = release.modifier === spec.value;
+      break;
+    case 'releaseType':
+      hit = release.releaseType === spec.value;
       break;
     case 'group':
       hit = release.group !== null && pattern(String(spec.value)).test(release.group);
@@ -187,17 +201,38 @@ export function formatMatches(format: TrashFormat, release: Release): boolean {
   return [...kinds.values()].every(Boolean);
 }
 
-/** `WEB Tier 01` → `WEB T1`, `Anime BD Tier 03` → `BD T3`, `LQ (Release Title)` → `LQ`. */
+const FAMILIES: [RegExp, string][] = [
+  [/remux/i, 'Remux'],
+  [/prores/i, 'ProRes'],
+  [/^UHD Bluray$/i, 'UHD'],
+  [/bluray|\bBD\b/i, 'BD'],
+  [/\bweb/i, 'WEB'],
+  [/HDTV/i, 'HDTV'],
+  [/SDTV/i, 'SDTV'],
+  [/DVD/i, 'DVD'],
+  [/^(\d{3,4}p)\b/i, '$1'],
+];
+
+/**
+ * Badge text for a format name. TRaSH: `WEB Tier 01` → `WEB T1`, `Anime BD Tier 03` → `BD T3`,
+ * `LQ (Release Title)` → `LQ`. Dictionarry: `1080p Quality Tier 2` → `1080p T2`,
+ * `WEB-DL TV Tier 1` → `WEB T1`, `Banned Groups` → `Banned`.
+ */
 export function shortLabel(name: string): string {
-  const tier = name.match(/^(?:Anime\s+)?(.+?)\s+Tier\s+0*(\d+)/i);
+  const tier = name.match(/\bTier\s+0*(\d+)/i);
   if (tier) {
-    const family = tier[1]!
-      .replace(/^HD Bluray$/i, 'BD')
-      .replace(/^UHD Bluray$/i, 'UHD')
-      .replace(/^Web$/i, 'WEB');
-    return `${family} T${tier[2]}`;
+    const family = name
+      .slice(0, tier.index)
+      .replace(/^Anime\s+/i, '')
+      .trim();
+    for (const [test, label] of FAMILIES) {
+      const match = family.match(test);
+      if (match) return `${label.replace('$1', match[1] ?? '')} T${tier[1]}`;
+    }
+    return `${family} T${tier[1]}`;
   }
   if (/\bLQ\b/i.test(name)) return 'LQ';
+  if (/^Banned\b/i.test(name)) return 'Banned';
   return name.replace(/^Anime\s+/i, '');
 }
 
@@ -217,6 +252,7 @@ export function rankRelease(
     source: app === 'radarr' ? radarrSource(source) : sonarrSource(source, parsed),
     resolution: Number.parseInt(parsed.resolution ?? '', 10) || 0,
     modifier: radarrModifier(parsed),
+    releaseType: sonarrReleaseType(parsed),
   };
   const matched = formats
     .filter((format) => formatMatches(format, release))
@@ -227,5 +263,6 @@ export function rankRelease(
     label: shortLabel(matched[0]!.name),
     formats: matched.map((format) => format.name),
     content,
+    source: snapshot.name ?? 'TRaSH',
   };
 }
