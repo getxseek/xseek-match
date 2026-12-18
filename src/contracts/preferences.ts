@@ -7,6 +7,7 @@ export const SEARCH_TTL_MINUTES_MAX = 525_600;
 export const preferenceKeys = [
   'xseek-match-recent-hidden',
   'xseek-match-strict-arr',
+  'xseek-match-tiers',
   'xseek-match-matching',
   'xseek-match-excluded-trackers',
   'xseek-match-important',
@@ -39,6 +40,14 @@ export function validatePreferences(values: Record<string, string>) {
       );
     let valid = true;
     if (key === 'xseek-match-strict-arr') valid = typeof parsed === 'boolean';
+    if (key === 'xseek-match-tiers')
+      valid =
+        !!parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.enabled === 'boolean' &&
+        ['trash', 'dictionarry'].includes(parsed.source) &&
+        typeof parsed.profile === 'string' &&
+        parsed.profile.length <= 60;
     if (key === 'xseek-match-page') valid = ['search', 'settings', 'history'].includes(parsed);
     if (key === 'xseek-match-category')
       valid = [

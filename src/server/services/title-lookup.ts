@@ -41,6 +41,7 @@ function mergeByKey(resultsPerInstance: AliasedResult[][]): MergedResult[] {
     }
     existing.aliases = [...new Set([...existing.aliases, ...row.aliases])];
     if (!existing.originalTitle && row.originalTitle) existing.originalTitle = row.originalTitle;
+    existing.anime ||= row.anime;
     if (!existing.sources.includes(row.source)) existing.sources.push(row.source);
   }
   return [...merged.values()];

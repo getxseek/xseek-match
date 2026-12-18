@@ -11,6 +11,45 @@ import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
 import { SettingsToast, useToast } from '../../../components/ui/toast';
 import { preferences } from '../common/preferences';
+import { dictionarryProfiles } from '../../../../domain/trash/dictionarry-profiles.generated';
+import {
+  readTierSettings,
+  TIERS_PREFERENCE,
+  type TierSettings,
+  type TierSource,
+} from '../../results/trash';
+
+const TIER_SOURCES: { value: TierSource; label: string }[] = [
+  { value: 'trash', label: 'TRaSH Guides' },
+  { value: 'dictionarry', label: 'Dictionarry' },
+];
+
+function TierChips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="tier-chips" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function DeviationInput({
   id,
@@ -92,6 +131,12 @@ export function MatchingSettings({
   const [strictArr, setStrictArr] = useState(
     () => preferences.getItem('xseek-match-strict-arr') !== 'false',
   );
+  const [tiers, setTiers] = useState(readTierSettings);
+  const updateTiers = (change: Partial<TierSettings>) => {
+    const next = { ...tiers, ...change };
+    setTiers(next);
+    preferences.setItem(TIERS_PREFERENCE, JSON.stringify(next));
+  };
   const [allowed, setAllowed] = useState(String(config.allowedPercent));
   const [disallowed, setDisallowed] = useState(String(config.disallowedPercent));
   const [message, setMessage] = useState('');
@@ -137,6 +182,41 @@ export function MatchingSettings({
             }}
           />
         </div>
+        <div className="strict-arr-setting">
+          <h3>
+            Release tiers
+            <SettingsHelp label="Release tiers">
+              Rank release groups by TRaSH Guides or Dictionarry tiers.
+            </SettingsHelp>
+          </h3>
+          <SwitchButton
+            label="Release tiers"
+            checked={tiers.enabled}
+            onToggle={() => updateTiers({ enabled: !tiers.enabled })}
+          />
+        </div>
+        {tiers.enabled && (
+          <div className="strict-arr-setting">
+            <h3>Source</h3>
+            <TierChips
+              label="Tier source"
+              options={TIER_SOURCES}
+              value={tiers.source}
+              onChange={(source) => updateTiers({ source })}
+            />
+          </div>
+        )}
+        {tiers.enabled && tiers.source === 'dictionarry' && (
+          <div className="strict-arr-setting">
+            <h3>Profile</h3>
+            <TierChips
+              label="Dictionarry profile"
+              options={dictionarryProfiles.map((profile) => ({ value: profile, label: profile }))}
+              value={tiers.profile}
+              onChange={(profile) => updateTiers({ profile })}
+            />
+          </div>
+        )}
       </article>
       <article className="info-card matching-config">
         <h3>
