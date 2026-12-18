@@ -2,6 +2,11 @@
 
 All notable changes to xseek match will be documented in this file.
 
+## Unreleased
+
+### Matching
+- **Settings → Matching → TRaSH tiers** ranks release groups by the [TRaSH Guides](https://trash-guides.info) tiers and marks each with its tier (`WEB T1`, `BD T2`, `LQ`). Movies use the Radarr formats, series the Sonarr ones, and anime the anime tiers. Anime is detected from the Sonarr series type, the anime category or `[Group]` naming. Off by default.
+
 ## 0.3.0 - 2026-11-26
 
 ### Auth & Security

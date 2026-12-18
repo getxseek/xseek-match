@@ -11,6 +11,7 @@ import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
 import { SettingsToast, useToast } from '../../../components/ui/toast';
 import { preferences } from '../common/preferences';
+import { TRASH_PREFERENCE } from '../../results/trash';
 
 function DeviationInput({
   id,
@@ -92,6 +93,7 @@ export function MatchingSettings({
   const [strictArr, setStrictArr] = useState(
     () => preferences.getItem('xseek-match-strict-arr') !== 'false',
   );
+  const [trash, setTrash] = useState(() => preferences.getItem(TRASH_PREFERENCE) === 'true');
   const [allowed, setAllowed] = useState(String(config.allowedPercent));
   const [disallowed, setDisallowed] = useState(String(config.disallowedPercent));
   const [message, setMessage] = useState('');
@@ -134,6 +136,23 @@ export function MatchingSettings({
               const next = !strictArr;
               setStrictArr(next);
               preferences.setItem('xseek-match-strict-arr', JSON.stringify(next));
+            }}
+          />
+        </div>
+        <div className="strict-arr-setting">
+          <h3>
+            TRaSH tiers
+            <SettingsHelp label="TRaSH tiers">
+              Rank release groups by the TRaSH Guides tiers for movies, series or anime.
+            </SettingsHelp>
+          </h3>
+          <SwitchButton
+            label="TRaSH tiers"
+            checked={trash}
+            onToggle={() => {
+              const next = !trash;
+              setTrash(next);
+              preferences.setItem(TRASH_PREFERENCE, JSON.stringify(next));
             }}
           />
         </div>

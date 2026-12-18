@@ -53,6 +53,7 @@ import { useQuiPresence } from './results/qui';
 import { IndexerIcon } from './results/result-presenters';
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
+import { useTrashEnabled, useTrashRanks, useTrashSnapshot } from './results/trash';
 import { useTrackerAccounts } from './results/accounts';
 import {
   matchesSearchResultFilters,
@@ -622,6 +623,23 @@ function App() {
     [visibleResults, matching, parsedByRow],
   );
 
+  const trashSnapshot = useTrashSnapshot(useTrashEnabled());
+  const trashRanks = useTrashRanks(
+    trashSnapshot,
+    groups,
+    visibleResults,
+    parsedByRow,
+    {
+      kind: lastSearch?.selection
+        ? lastSearch.selection.kind === 'radarr'
+          ? 'movie'
+          : 'series'
+        : undefined,
+      anime: lastSearch?.selection?.anime,
+    },
+    mode === 'groups',
+  );
+
   const includedTrackers = useMemo(
     () => availability.trackers.filter((tracker) => !excluded.includes(tracker.id)),
     [availability.trackers, excluded],
@@ -1074,6 +1092,7 @@ function App() {
             onToggleQui={() => setQuiOnly((value) => !value)}
             allowedResults={allowedResults}
             matching={matching}
+            trashRanks={trashRanks}
             lastSearch={lastSearch}
             accounts={accounts}
           />

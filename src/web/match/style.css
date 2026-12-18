@@ -1487,6 +1487,21 @@ html {
 .tracker-coverage.shared {
   color: var(--coverage-shared);
 }
+.trash-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--gray-77);
+  line-height: 1;
+  white-space: nowrap;
+}
+.trash-tier > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.trash-tier.low {
+  color: var(--danger-text);
+}
 .tracker-coverage > span {
   font-size: 12px;
   font-weight: 600;
@@ -2245,6 +2260,9 @@ html {
 }
 .strict-arr-setting .indexer-toggle {
   flex-shrink: 0;
+}
+.strict-arr-setting + .strict-arr-setting {
+  border-top: 1px solid var(--gray-20);
 }
 
 .deviation-stepper {
