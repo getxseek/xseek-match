@@ -2,6 +2,21 @@
 
 All notable changes to xseek match will be documented in this file.
 
+## Unreleased
+
+### Results
+- Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, new hit and runs or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
+- Rows show the tracker's seed time, worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
+- Hover, focus or tap a tracker name for your account there, your ratio and buffer after the grab, and how long your usual upload takes to earn it back.
+- The suggested copy is labelled **Best pick**. It's the only freeleech copy or the only one without a drawback, and copies without seeders are never picked.
+
+### Changed
+- Grab mode also asks for confirmation when a grab would take you below the tracker's minimum ratio.
+- Trackers you're working towards a promotion on no longer rank higher, since a grab may not help with what's left.
+
+### Fixed
+- Old hit and runs no longer warn forever or rank a tracker lower. Only new ones from the last week count, or open ones on trackers that report those. This needs **History** access on the Yata token, which is on by default.
+
 ## 0.4.0 - 2026-12-19
 
 Adds a light theme, release group tiers, text filtering, Grab mode, a metadata lookup fallback and optional encryption for saved API keys.

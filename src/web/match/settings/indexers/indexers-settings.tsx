@@ -15,6 +15,7 @@ import {
 import { useRef, useState } from 'react';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
+import type { TrackerRules } from '../../../../domain/tracker-rules/tracker-rules';
 import { accountProblem } from '../../../../tracker-accounts';
 import type { TrackerAccounts } from '../../results/accounts';
 import { IndexerIcon } from '../../results/result-presenters';
@@ -25,6 +26,7 @@ export type TrackerInfo = {
   available: boolean;
   icon?: string;
   categories?: string[];
+  rules?: TrackerRules;
 };
 
 export type TrackerAvailability = {

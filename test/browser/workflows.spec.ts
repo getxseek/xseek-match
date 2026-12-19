@@ -914,7 +914,7 @@ test('qui presence is reused for a minute when re-running a search', async ({ pa
   expect(presenceCalls).toBe(1);
 });
 
-test('Yata accounts show standing, warn over buffer and suggest a grab', async ({ page }) => {
+test('rows show what a grab costs, the seed time and the account card', async ({ page }) => {
   await fixture(page);
   const gib = 1024 ** 3;
   await page.route('**/api/match/search**', (route) =>
@@ -929,9 +929,26 @@ test('Yata accounts show standing, warn over buffer and suggest a grab', async (
       },
     }),
   );
+  await page.route('**/api/match/indexers*', (route) =>
+    route.fulfill({
+      json: {
+        message: '2 available',
+        trackers: [1, 2].map((id) => ({
+          id,
+          name: 'Tracker ' + id,
+          available: true,
+          categories: ['TV'],
+          rules: id === 1 ? { minRatio: 0.4, minSeedDays: 5 } : undefined,
+        })),
+      },
+    }),
+  );
+  await page.reload();
   await page.route('**/api/match/integrations', async (route) => {
     if (route.request().method() === 'GET')
-      return route.fulfill({ json: { connections: [], capabilities: ['tracker-accounts'] } });
+      return route.fulfill({
+        json: { connections: [], capabilities: ['tv-title-lookup', 'tracker-accounts'] },
+      });
     if (route.request().postDataJSON().action !== 'accounts') return route.fallback();
     const account = (indexerId: number, bufferGib: number) => ({
       indexerId,
@@ -955,11 +972,28 @@ test('Yata accounts show standing, warn over buffer and suggest a grab', async (
   await page.locator('.release-group summary').first().click();
   const releaseRows = page.locator('.release-row');
   await expect(releaseRows.first()).toContainText('Tracker 2');
-  await expect(releaseRows.first().locator('.grab-suggestion')).toBeVisible();
-  await expect(releaseRows.nth(1).locator('.account-line')).toHaveText('1.20 · 10.0 GiB');
-  await expect(
-    releaseRows.nth(1).getByRole('img', { name: /Over buffer by 50\.0 GiB/ }),
-  ).toBeVisible();
+  await expect(releaseRows.first()).toContainText('Best pick');
+  await expect(releaseRows.first()).toContainText('Freeleech');
+  await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
+  await expect(releaseRows.nth(1)).toContainText('Seed 5 days');
+
+  const card = page.getByRole('tooltip');
+  await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await expect(card).toContainText('Ratio after0.58');
+  await expect(card).toContainText('Buffer after-50.0 GiB');
+  await expect(card).toContainText('Minimum ratio0.4');
+  const box = (await card.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  const scan = await new AxeBuilder({ page })
+    .include('.release-group')
+    .include('.account-card')
+    .analyze();
+  expect(scan.violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
 });
 
 test('logs open scrolled to the newest entry', async ({ page }) => {

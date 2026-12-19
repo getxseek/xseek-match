@@ -24,9 +24,19 @@ type AccountsResponse = {
   failed: string[];
 };
 
+/** Recent changes to one tracker's account, from Yata's recorded history. */
+type AccountTrend = Pick<TrackerAccount, 'newHitAndRuns' | 'uploadGibPerDay'>;
+
+type CachedRead = YataTracker[] | Map<string, TrackerAccount['target']> | Map<string, AccountTrend>;
+
 /** Yata refreshes trackers every 30 minutes by default. */
 const SUMMARY_TTL_MS = 5 * 60_000;
 const MAX_TRACKERS = 500;
+const DAY_SECONDS = 24 * 60 * 60;
+/** How long a new hit and run stays flagged, as in Yata. */
+const NEW_HIT_AND_RUN_DAYS = 7;
+/** Less history than this says too little about how fast an account uploads. */
+const MIN_UPLOAD_HISTORY_DAYS = 3;
 const STATUSES: readonly TrackerAccount['status'][] = [
   'ok',
   'error',
@@ -94,11 +104,42 @@ export function parseYataTargets(data: any): Map<string, TrackerAccount['target'
   return targets;
 }
 
+/** Reads a `/api/history/series` reply holding daily `uploaded` and `hit_and_runs` points. */
+export function parseYataHistory(data: any, now = Date.now() / 1000): Map<string, AccountTrend> {
+  const trends = new Map<string, AccountTrend>();
+  if (!data || !Array.isArray(data.series)) return trends;
+  for (const row of data.series) {
+    const id = text(row?.tracker_id, 64);
+    if (!id || !Array.isArray(row.points)) continue;
+    const points: [number, number][] = row.points.filter(
+      (point: any) =>
+        Array.isArray(point) && number(point[0]) !== undefined && number(point[1]) !== undefined,
+    );
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last) continue;
+    const trend = trends.get(id) ?? {};
+
+    if (row.field === 'uploaded') {
+      const days = (last[0] - first[0]) / DAY_SECONDS;
+      const perDay = (last[1] - first[1]) / days;
+      if (days >= MIN_UPLOAD_HISTORY_DAYS && perDay > 0) trend.uploadGibPerDay = perDay;
+    } else if (row.field === 'hit_and_runs') {
+      const since = now - NEW_HIT_AND_RUN_DAYS * DAY_SECONDS;
+      const before = points.filter(([at]) => at <= since).at(-1) ?? first;
+      trend.newHitAndRuns = Math.max(0, Math.round(last[1] - before[1]));
+    }
+    trends.set(id, trend);
+  }
+  return trends;
+}
+
 /** Joins Yata trackers to Prowlarr indexers by site hostname. */
 export function joinAccounts(
   connection: string,
   trackers: YataTracker[],
   targets: Map<string, TrackerAccount['target']>,
+  trends: Map<string, AccountTrend>,
   indexers: Pick<Indexer, 'id' | 'origin'>[],
 ): Pick<AccountsResponse, 'accounts' | 'unmatched'> {
   const indexersByHost = new Map<string, number[]>();
@@ -116,7 +157,13 @@ export function joinAccounts(
       continue;
     }
     for (const indexerId of indexerIds) {
-      accounts.push({ ...tracker, indexerId, connection, target: targets.get(id) });
+      accounts.push({
+        ...tracker,
+        ...trends.get(id),
+        indexerId,
+        connection,
+        target: targets.get(id),
+      });
     }
   }
   return { accounts, unmatched };
@@ -124,9 +171,7 @@ export function joinAccounts(
 
 /** Reads account standing from Yata's read-only token API. */
 export class YataAccounts {
-  private cache = new ExpiringCache<string, YataTracker[] | Map<string, TrackerAccount['target']>>(
-    32,
-  );
+  private cache = new ExpiringCache<string, CachedRead>(32);
   private loads = new InFlight<string, unknown>();
   private revision = 0;
 
@@ -150,11 +195,12 @@ export class YataAccounts {
     const loaded = await Promise.all(
       connections.map(async (connection) => {
         try {
-          const [trackers, targets] = await Promise.all([
+          const [trackers, targets, trends] = await Promise.all([
             this.summary(connection),
             this.targets(connection),
+            this.trends(connection),
           ]);
-          return { connection, trackers, targets };
+          return { connection, trackers, targets, trends };
         } catch {
           response.failed.push(connection.name);
           return null;
@@ -165,7 +211,13 @@ export class YataAccounts {
     // The first connection that knows a tracker wins, in the order connections are listed.
     for (const entry of loaded) {
       if (!entry) continue;
-      const joined = joinAccounts(entry.connection.name, entry.trackers, entry.targets, indexers);
+      const joined = joinAccounts(
+        entry.connection.name,
+        entry.trackers,
+        entry.targets,
+        entry.trends,
+        indexers,
+      );
       for (const account of joined.accounts) {
         if (claimed.has(account.indexerId)) continue;
         claimed.add(account.indexerId);
@@ -193,7 +245,23 @@ export class YataAccounts {
     });
   }
 
-  private async cached<T extends YataTracker[] | Map<string, TrackerAccount['target']>>(
+  /** Tokens can be made without History access, so a refusal means no trends, not a failure. */
+  private trends(connection: YataConnection): Promise<Map<string, AccountTrend>> {
+    return this.cached(['trends', connection], async () => {
+      try {
+        return parseYataHistory(
+          await this.request(
+            connection,
+            '/api/history/series?fields=uploaded,hit_and_runs&range=14d&granularity=daily',
+          ),
+        );
+      } catch {
+        return new Map();
+      }
+    });
+  }
+
+  private async cached<T extends CachedRead>(
     [kind, connection]: [string, YataConnection],
     load: () => Promise<T>,
   ): Promise<T> {

@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { isFreeleech, sizeConsistency, type Result } from '../../../domain/matching/group';
 import { preferredQuiMatches } from '../../../qui-result';
-import { grabImpact, type TrackerAccount } from '../../../tracker-accounts';
-import { formatGib } from './accounts';
+import type { TrackerRules } from '../../../domain/tracker-rules/tracker-rules';
+import { grabImpact, grabRisks, type TrackerAccount } from '../../../tracker-accounts';
 import type { Presence } from './qui';
 export function LazyReleaseDetails({
   children,
@@ -196,6 +196,7 @@ export function GrabButton({
   displayName,
   quiMatches,
   account,
+  rules,
   state,
   targetLabel = 'Prowlarr',
   targetKind = 'prowlarr',
@@ -205,6 +206,7 @@ export function GrabButton({
   displayName: string;
   quiMatches: Presence[];
   account?: TrackerAccount;
+  rules?: TrackerRules;
   state?: GrabRowState;
   targetLabel?: string;
   targetKind?: 'prowlarr' | 'qui';
@@ -292,16 +294,14 @@ export function GrabButton({
   }
 
   const releaseInQui = preferredMatches.length > 0;
-  const impact = account && grabImpact(account, row.size, isFreeleech(row));
-  const overBuffer = Boolean(impact?.overBuffer);
-  const needsConfirm = overBuffer || releaseInQui;
+  const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
+  const risks = grabRisks(impact);
+  const needsConfirm = risks.length > 0 || releaseInQui;
 
   const warningReasons: string[] = [];
-  const warningDetails: string[] = [];
-  if (overBuffer && impact?.bufferAfterGib !== undefined) {
-    warningReasons.push('Over buffer');
-    warningDetails.push(`Over buffer by ${formatGib(-impact.bufferAfterGib)}`);
-  }
+  const warningDetails = [...risks];
+  if (impact?.belowMinimum !== undefined) warningReasons.push('Below minimum');
+  if (impact?.overBuffer) warningReasons.push('Over buffer');
   if (releaseInQui) {
     const quiSummary = preferredMatches
       .map((match) => `${match.state} in ${match.client}`)

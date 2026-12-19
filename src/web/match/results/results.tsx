@@ -1,6 +1,5 @@
-import { ChevronDown, ExternalLink, Layers, Star } from 'lucide-react';
+import { ChevronDown, ExternalLink, Layers } from 'lucide-react';
 import {
-  isFreeleech,
   sizeConsistency,
   type MatchingConfig,
   type Result,
@@ -9,14 +8,15 @@ import {
 import { parseReleaseName } from '../../../parser/parse-release-name';
 import { quiResultKey } from '../../../qui-result';
 import type { SearchMode } from '../../../search-history';
-import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
+import type { TrackerRules } from '../../../domain/tracker-rules/tracker-rules';
+import { accountProblem, grabScore, suggestedGrab } from '../../../tracker-accounts';
 import { Button } from '../../components/ui/button';
 import {
   ActiveFilterPills,
   QuickFilterInput,
   type ActiveFilterPill,
 } from '../search/search-filters';
-import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
+import { BestPick, GrabNote, TrackerName, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
   GrabButton,
@@ -44,6 +44,7 @@ type TrackerSummary = {
   id: number;
   name: string;
   icon?: string;
+  rules?: TrackerRules;
 };
 
 type ReleaseRowItemProps = {
@@ -54,7 +55,8 @@ type ReleaseRowItemProps = {
   referenceSize: number | null;
   quiPresence: Record<string, Presence[]>;
   account?: TrackerAccounts[number];
-  suggestion?: { text: string }[];
+  rules?: TrackerRules;
+  suggestion?: string;
   grabModeEnabled?: boolean;
   grabState?: GrabRowState;
   grabTargetLabel?: string;
@@ -71,6 +73,7 @@ function ReleaseRowItem({
   referenceSize,
   quiPresence,
   account,
+  rules,
   suggestion,
   grabModeEnabled,
   grabState,
@@ -84,31 +87,20 @@ function ReleaseRowItem({
 
   return (
     <div className="release-row">
-      <span className="result-indexer">
-        <span className="result-indexer-name">
-          <IndexerIcon src={trackerIcon} />
-          <span>{displayName}</span>
-        </span>
-        <AccountLine account={account} />
-      </span>
+      <TrackerName
+        row={row}
+        name={displayName}
+        icon={trackerIcon}
+        account={account}
+        rules={rules}
+      />
 
       <span className="original-title">
         <span>{row.title}</span>
         <span className="release-indicators">
           {trashRank && <TrashBadge rank={trashRank} />}
-          {suggestion && <GrabSuggestion reasons={suggestion} />}
-          <GrabImpactWarning row={row} account={account} />
+          {suggestion && <BestPick reason={suggestion} />}
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
-          {isFreeleech(row) && (
-            <span
-              className="freeleech-star"
-              role="img"
-              aria-label="Freeleech"
-              title="Freeleech · reported by Prowlarr"
-            >
-              <Star size={13} fill="currentColor" />
-            </span>
-          )}
         </span>
       </span>
 
@@ -122,6 +114,7 @@ function ReleaseRowItem({
       >
         {formatGigabytes(row.size)}
         {deviationPercent && <small>△ {deviationPercent}</small>}
+        <GrabNote row={row} account={account} rules={rules} />
       </span>
 
       <span>{row.seeders ?? '—'} seeds</span>
@@ -133,6 +126,7 @@ function ReleaseRowItem({
             displayName={displayName}
             quiMatches={quiPresence[quiResultKey(row)] || []}
             account={account}
+            rules={rules}
             state={grabState}
             targetLabel={grabTargetLabel}
             targetKind={grabTargetKind}
@@ -212,15 +206,15 @@ function ReleaseGroupCard({
       return rightPresent - leftPresent || left.name.localeCompare(right.name);
     });
 
-  const rowScore = (row: Result) =>
-    grabScore(grabReasons(accounts[row.indexerId], row.size, isFreeleech(row)));
+  const rules = Object.fromEntries(trackers.map((tracker) => [tracker.id, tracker.rules]));
+  const rowScore = (row: Result) => grabScore(row, accounts[row.indexerId], rules[row.indexerId]);
   const sortedRows = [...group.rows].sort(
     (left, right) =>
       Number(important.includes(right.indexerId)) - Number(important.includes(left.indexerId)) ||
       rowScore(right) - rowScore(left) ||
       left.indexer.localeCompare(right.indexer),
   );
-  const suggestion = suggestedGrab(group.rows, accounts);
+  const suggestion = suggestedGrab(group.rows, accounts, rules);
 
   return (
     <LazyReleaseDetails flat={flat} className="release-group">
@@ -282,7 +276,8 @@ function ReleaseGroupCard({
             referenceSize={consistency.reference}
             quiPresence={quiPresence}
             account={accounts[row.indexerId]}
-            suggestion={suggestion?.row === row ? suggestion.reasons : undefined}
+            rules={rules[row.indexerId]}
+            suggestion={suggestion?.row === row ? suggestion.reason : undefined}
             grabModeEnabled={grabModeEnabled}
             grabState={grabStates?.[grabRowKey(row)]}
             grabTargetLabel={grabTargetLabel}
