@@ -7,6 +7,19 @@ All notable changes to xseek match will be documented in this file.
 ### Matching
 - **Settings → Matching → Release tiers** ranks release groups by [TRaSH Guides](https://trash-guides.info) or [Dictionarry](https://dictionarry.dev) tiers and marks each with its tier (`WEB T1`, `BD T2`, `LQ`, `Banned`). With TRaSH, movies use the Radarr formats, series the Sonarr ones, and anime the anime tiers; anime is detected from the Sonarr series type, the anime category or `[Group]` naming. With Dictionarry, pick one of its quality profiles (`1080p Quality`, `2160p Efficient` and so on); it has no anime tiers. Off by default.
 
+### Search
+- Filter results by text above the list or in the Filters popover. `-` or `!` excludes a term and quotes match a phrase: `1080p -REMUX !HEVC`. Terms match the title, group, tracker, codec, source, HDR format and resolution. Your trackers aren't searched again.
+- Active filters show as pills you can remove one at a time or clear together.
+- Title suggestions fall back to IMDb when Sonarr/Radarr isn't connected or can't be reached. Add `TMDB_API_KEY` or `TVDB_API_KEY` to use those too, and enter `tt1234567`, `tmdb:123` or `tvdb:123` to look up an ID. On by default, which sends the titles you type to these services; turn it off in **Settings → Integrations** or with `EXTERNAL_LOOKUP_ENABLED=false`.
+
+### Grab mode
+- Send a release to Prowlarr or a qui instance from its search result. Turn it on and pick the target in **Settings → Integrations**. Off by default.
+- Asks for confirmation when a grab would overdraw your Yata buffer or qui has another copy of the release. The button is disabled when that exact torrent is already in qui.
+- Grabbing to qui needs a qui API key with Torrents write permission.
+
+### Security
+- Set `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` (32-byte base64 or 64-character hex) to encrypt integration API keys in the database with AES-256-GCM. Existing keys are encrypted at the next start. Keep the key safe: without it, the saved API keys have to be entered again. Off by default; **Settings → Info** shows the current state.
+
 ## 0.3.0 - 2026-11-26
 
 ### Auth & Security
