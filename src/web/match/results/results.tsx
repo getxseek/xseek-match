@@ -18,6 +18,8 @@ import {
   ReleaseGroupWatermark,
   SizeConsistency,
 } from './result-presenters';
+import { TrashBadge, type TrashRanks } from './trash';
+import type { TrashRank } from '../../../domain/trash/trash-tiers';
 
 function formatGigabytes(bytes: number): string {
   return bytes > 0 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : 'Unknown size';
@@ -43,6 +45,7 @@ type ReleaseRowItemProps = {
   quiPresence: Record<string, Presence[]>;
   account?: TrackerAccounts[number];
   suggestion?: { text: string }[];
+  trashRank?: TrashRank | null;
 };
 
 function ReleaseRowItem({
@@ -54,6 +57,7 @@ function ReleaseRowItem({
   quiPresence,
   account,
   suggestion,
+  trashRank,
 }: ReleaseRowItemProps) {
   const deviationPercent =
     isOutlier && referenceSize ? formatSizeDeviationPercent(row.size, referenceSize) : null;
@@ -71,6 +75,7 @@ function ReleaseRowItem({
       <span className="original-title">
         <span>{row.title}</span>
         <span className="release-indicators">
+          {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <GrabSuggestion reasons={suggestion} />}
           <GrabImpactWarning row={row} account={account} />
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
@@ -136,6 +141,7 @@ type ReleaseGroupCardProps = {
   quiPresence: Record<string, Presence[]>;
   matching: MatchingConfig;
   accounts: TrackerAccounts;
+  trashRank?: TrashRank | null;
 };
 
 function ReleaseGroupCard({
@@ -149,6 +155,7 @@ function ReleaseGroupCard({
   quiPresence,
   matching,
   accounts,
+  trashRank,
 }: ReleaseGroupCardProps) {
   const primaryRow = group.rows[0]!;
   const trackerCount = new Set(group.rows.map((row) => row.indexerId)).size;
@@ -192,6 +199,7 @@ function ReleaseGroupCard({
               <span>{trackerCount}</span>
             </span>
             <span>{formatGigabytes(primaryRow.size)}</span>
+            {!flat && trashRank && <TrashBadge rank={trashRank} />}
             {importantTrackers.map((tracker) => {
               const isPresent = group.rows.some((row) => row.indexerId === tracker.id);
               const account = accounts[tracker.id];
@@ -233,6 +241,7 @@ function ReleaseGroupCard({
             quiPresence={quiPresence}
             account={accounts[row.indexerId]}
             suggestion={suggestion?.row === row ? suggestion.reasons : undefined}
+            trashRank={flat ? trashRank : undefined}
           />
         ))}
       </div>
@@ -257,6 +266,7 @@ type ResultsViewProps = {
   onToggleQui: () => void;
   allowedResults: Result[];
   matching: MatchingConfig;
+  trashRanks: TrashRanks | null;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
 };
@@ -278,12 +288,13 @@ export function ResultsView({
   onToggleQui,
   allowedResults,
   matching,
+  trashRanks,
   lastSearch,
   accounts,
 }: ResultsViewProps) {
   if (results === null) return null;
 
-  const displayGroups: DisplayGroup[] =
+  const baseGroups: DisplayGroup[] =
     mode === 'groups'
       ? groups
       : visibleResults.map((row) => ({
@@ -291,6 +302,14 @@ export function ResultsView({
           rows: [row],
           evidence: 'single' as const,
         }));
+  // Array sort is stable, so equal scores keep the tracker-coverage order.
+  const displayGroups = trashRanks
+    ? [...baseGroups].sort(
+        (left, right) =>
+          (trashRanks.get(right.rows[0]!)?.score ?? 0) -
+          (trashRanks.get(left.rows[0]!)?.score ?? 0),
+      )
+    : baseGroups;
 
   return (
     <section className="match-results results-arrive" aria-live="polite">
@@ -345,6 +364,7 @@ export function ResultsView({
               quiPresence={quiPresence}
               matching={matching}
               accounts={accounts}
+              trashRank={trashRanks?.get(primaryRow)}
             />
           );
         })}
