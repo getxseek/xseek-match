@@ -23,6 +23,7 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   if (
     response.status === 401 &&
     (String(input).startsWith('/api/match/') ||
+      String(input).startsWith('/api/grab') ||
       ['/api/auth/connection', '/api/auth/onboarding', '/api/auth/logout'].includes(String(input)))
   )
     window.dispatchEvent(new Event('auth-required'));

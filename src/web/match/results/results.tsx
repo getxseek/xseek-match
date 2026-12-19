@@ -7,6 +7,7 @@ import {
   type ResultGroup,
 } from '../../../domain/matching/group';
 import { parseReleaseName } from '../../../parser/parse-release-name';
+import { quiResultKey } from '../../../qui-result';
 import type { SearchMode } from '../../../search-history';
 import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
 import { Button } from '../../components/ui/button';
@@ -18,11 +19,14 @@ import {
 import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
+  GrabButton,
+  grabRowKey,
   IndexerIcon,
   LazyReleaseDetails,
   MatchEvidence,
   ReleaseGroupWatermark,
   SizeConsistency,
+  type GrabRowState,
 } from './result-presenters';
 import { TrashBadge, type TrashRanks } from './trash';
 import type { TrashRank } from '../../../domain/trash/trash-tiers';
@@ -51,6 +55,11 @@ type ReleaseRowItemProps = {
   quiPresence: Record<string, Presence[]>;
   account?: TrackerAccounts[number];
   suggestion?: { text: string }[];
+  grabModeEnabled?: boolean;
+  grabState?: GrabRowState;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
+  onGrab?: (row: Result) => void;
   trashRank?: TrashRank | null;
 };
 
@@ -63,6 +72,11 @@ function ReleaseRowItem({
   quiPresence,
   account,
   suggestion,
+  grabModeEnabled,
+  grabState,
+  grabTargetLabel,
+  grabTargetKind,
+  onGrab,
   trashRank,
 }: ReleaseRowItemProps) {
   const deviationPercent =
@@ -113,6 +127,18 @@ function ReleaseRowItem({
       <span>{row.seeders ?? '—'} seeds</span>
 
       <span className="result-actions">
+        {grabModeEnabled && onGrab && (
+          <GrabButton
+            row={row}
+            displayName={displayName}
+            quiMatches={quiPresence[quiResultKey(row)] || []}
+            account={account}
+            state={grabState}
+            targetLabel={grabTargetLabel}
+            targetKind={grabTargetKind}
+            onGrab={onGrab}
+          />
+        )}
         {row.infoUrl && /^https?:\/\//i.test(row.infoUrl) ? (
           <a
             href={row.infoUrl}
@@ -123,7 +149,7 @@ function ReleaseRowItem({
             <ExternalLink size={15} />
           </a>
         ) : (
-          <span>—</span>
+          !grabModeEnabled && <span>—</span>
         )}
       </span>
     </div>
@@ -147,6 +173,11 @@ type ReleaseGroupCardProps = {
   quiPresence: Record<string, Presence[]>;
   matching: MatchingConfig;
   accounts: TrackerAccounts;
+  grabModeEnabled?: boolean;
+  grabStates?: Record<string, GrabRowState>;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
+  onGrab?: (row: Result) => void;
   trashRank?: TrashRank | null;
 };
 
@@ -161,6 +192,11 @@ function ReleaseGroupCard({
   quiPresence,
   matching,
   accounts,
+  grabModeEnabled,
+  grabStates,
+  grabTargetLabel,
+  grabTargetKind,
+  onGrab,
   trashRank,
 }: ReleaseGroupCardProps) {
   const primaryRow = group.rows[0]!;
@@ -247,6 +283,11 @@ function ReleaseGroupCard({
             quiPresence={quiPresence}
             account={accounts[row.indexerId]}
             suggestion={suggestion?.row === row ? suggestion.reasons : undefined}
+            grabModeEnabled={grabModeEnabled}
+            grabState={grabStates?.[grabRowKey(row)]}
+            grabTargetLabel={grabTargetLabel}
+            grabTargetKind={grabTargetKind}
+            onGrab={onGrab}
             trashRank={flat ? trashRank : undefined}
           />
         ))}
@@ -275,6 +316,11 @@ type ResultsViewProps = {
   trashRanks: TrashRanks | null;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
+  grabModeEnabled?: boolean;
+  grabStates?: Record<string, GrabRowState>;
+  grabTargetLabel?: string;
+  grabTargetKind?: 'prowlarr' | 'qui';
+  onGrab?: (row: Result) => void;
   textFilter: string;
   onTextFilterChange: (updater: string | ((prev: string) => string)) => void;
   filterPills: ActiveFilterPill[];
@@ -302,6 +348,11 @@ export function ResultsView({
   trashRanks,
   lastSearch,
   accounts,
+  grabModeEnabled,
+  grabStates,
+  grabTargetLabel,
+  grabTargetKind,
+  onGrab,
   textFilter,
   onTextFilterChange,
   filterPills,
@@ -397,6 +448,11 @@ export function ResultsView({
               quiPresence={quiPresence}
               matching={matching}
               accounts={accounts}
+              grabModeEnabled={grabModeEnabled}
+              grabStates={grabStates}
+              grabTargetLabel={grabTargetLabel}
+              grabTargetKind={grabTargetKind}
+              onGrab={onGrab}
               trashRank={trashRanks?.get(primaryRow)}
             />
           );

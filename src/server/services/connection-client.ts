@@ -14,7 +14,8 @@ const pauses = new OriginPauses();
 
 function requestHeaders(
   connection: ConnectionTarget,
-  payload: string | undefined,
+  payload?: string | Buffer,
+  contentType = 'application/json',
 ): Record<string, string> {
   const headers: Record<string, string> = {
     ...(connection.kind === 'yata'
@@ -23,10 +24,22 @@ function requestHeaders(
     Accept: 'application/json',
   };
   if (payload !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    headers['Content-Length'] = String(Buffer.byteLength(payload));
+    headers['Content-Type'] = contentType;
+    headers['Content-Length'] = String(
+      typeof payload === 'string' ? Buffer.byteLength(payload) : payload.byteLength,
+    );
   }
   return headers;
+}
+
+export class ConnectionHttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ConnectionHttpError';
+  }
 }
 
 /** Operator-facing message for a non-200 status; upstream bodies are never echoed. */
@@ -71,6 +84,52 @@ export async function requestConnection(
   } catch {
     throw new Error(UNEXPECTED_RESPONSE_MESSAGE);
   }
+}
+
+/** POSTs a `multipart/form-data` payload to a connection API path through pinned transport. */
+export async function postConnectionForm(
+  connection: ConnectionTarget,
+  path: string,
+  form: FormData,
+  maxBytes = DEFAULT_MAX_RESPONSE_BYTES,
+): Promise<void> {
+  const url = new URL(validateBaseUrl(connection.baseUrl) + path);
+  if (pauses.isPaused(url.origin)) throw new ConnectionHttpError(429, PAUSED_MESSAGE);
+
+  const encoded = new Response(form);
+  const contentType = encoded.headers.get('content-type');
+  if (!contentType) throw new Error('Could not encode multipart form payload.');
+  const payload = Buffer.from(await encoded.arrayBuffer());
+
+  const response = await pinnedRequest(url, {
+    method: 'POST',
+    headers: requestHeaders(connection, payload, contentType),
+    payload,
+    maxBytes,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+  });
+
+  if (response.statusCode >= 200 && response.statusCode < 300) return;
+  if (response.statusCode === 429) {
+    pauses.pause(url.origin, String(response.headers['retry-after'] || '') || null);
+    throw new ConnectionHttpError(429, PAUSED_MESSAGE);
+  }
+  if (response.statusCode === 401 || response.statusCode === 403) {
+    throw new ConnectionHttpError(
+      response.statusCode,
+      `qui rejected the request (HTTP ${response.statusCode}). Check that the qui API key has Torrents write permission.`,
+    );
+  }
+  if (response.statusCode >= 300 && response.statusCode < 400) {
+    throw new ConnectionHttpError(
+      response.statusCode,
+      'Connection redirected. Use the final service URL.',
+    );
+  }
+  throw new ConnectionHttpError(
+    response.statusCode,
+    `Service returned HTTP ${response.statusCode}.`,
+  );
 }
 
 function describeQuiInstances(data: unknown): string {

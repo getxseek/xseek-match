@@ -95,7 +95,7 @@ export function parseProwlarrIndexers(rawData: unknown[]): Indexer[] {
   });
 }
 
-function hashResultGuid(rawItem: any): string {
+export function hashResultGuid(rawItem: any): string {
   const seed =
     typeof rawItem.guid === 'string' && rawItem.guid.length <= 4096
       ? rawItem.guid

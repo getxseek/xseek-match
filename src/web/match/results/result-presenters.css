@@ -40,3 +40,120 @@
 .release-row .original-title {
   color: var(--gray-99);
 }
+
+.result-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--gray-dd);
+}
+.result-actions a:hover {
+  background: var(--gray-22);
+  color: var(--foreground);
+}
+
+.grab-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.grab-icon-button,
+.grab-icon-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gray-aa);
+}
+.grab-icon-button:hover:not(:disabled) {
+  background: var(--gray-22);
+  color: var(--foreground);
+}
+.grab-icon-button.is-warning {
+  color: var(--warning-muted);
+}
+.grab-icon-button.is-warning:hover:not(:disabled) {
+  background: var(--gray-22);
+  color: var(--primary-text);
+}
+.grab-icon-button.is-error {
+  color: var(--danger-text);
+}
+.grab-icon-button.is-present {
+  color: var(--gray-77);
+  opacity: 0.5;
+}
+.grab-icon-status.is-grabbed {
+  color: var(--positive-text);
+}
+
+.grab-popover {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gray-2e);
+  background: var(--gray-11);
+  box-shadow: 0 8px 24px #000a;
+  white-space: nowrap;
+}
+.grab-popover-reason {
+  font-size: 11px;
+  color: var(--warning-muted);
+}
+.grab-popover-error {
+  font-size: 11px;
+  color: var(--danger-text);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grab-popover-confirm {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 16%, var(--gray-14));
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+.grab-popover-confirm:hover {
+  background: color-mix(in srgb, var(--primary) 26%, var(--gray-14));
+}
+.grab-popover-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--gray-88);
+}
+.grab-popover-cancel:hover {
+  background: var(--gray-22);
+  color: var(--foreground);
+}
