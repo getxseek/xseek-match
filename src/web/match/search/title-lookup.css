@@ -14,7 +14,7 @@
   border-radius: 16px;
   padding: 6px;
   box-shadow:
-    0 20px 55px #0008,
+    0 20px 55px rgb(0 0 0 / calc(53.33% * var(--shadow-strength))),
     inset 0 1px 0 color-mix(in srgb, var(--paper) 3.53%, transparent),
     inset 0 -1px 0 color-mix(in srgb, var(--paper) 1.18%, transparent);
   max-height: min(390px, 45dvh);
@@ -220,7 +220,7 @@
   max-width: 34px;
   height: 50px;
   border-radius: 5px;
-  box-shadow: 0 2px 7px #0005;
+  box-shadow: 0 2px 7px rgb(0 0 0 / calc(33.33% * var(--shadow-strength)));
 }
 @media (prefers-reduced-motion: no-preference) {
   .search-title-suggestions {

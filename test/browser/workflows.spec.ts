@@ -640,6 +640,96 @@ test('appearance settings have no serious automated accessibility violations', a
   ).toEqual([]);
 });
 
+const schemeOf = (page: Page) =>
+  page.evaluate(() => ({
+    scheme: getComputedStyle(document.documentElement).colorScheme,
+    background: getComputedStyle(document.body).backgroundColor,
+  }));
+const lightScheme = { scheme: 'light', background: 'rgb(247, 246, 246)' };
+async function expectAccessible(page: Page) {
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    // Both predate the light theme and are unrelated to color.
+    .disableRules(['nested-interactive', 'aria-prohibited-attr'])
+    .analyze();
+  expect(
+    audit.violations
+      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      .map((v) => ({ id: v.id, nodes: v.nodes.map((n) => [n.target, n.failureSummary]) })),
+  ).toEqual([]);
+}
+
+test('light theme persists, paints light before the app loads and switches back to dark', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  expect((await schemeOf(page)).scheme).toBe('dark');
+  await openAppearance(page);
+  await page.getByRole('radio', { name: /^Light/ }).check();
+  await expect.poll(() => schemeOf(page)).toEqual(lightScheme);
+  await expect
+    .poll(() => state.values['xseek-match-theme'])
+    .toBe('{"version":1,"preset":"light","accent":null}');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('xseek-match-theme-snapshot')))
+    .toContain('"light"');
+
+  // Without the app bundle only the first paint is left, and it must not be dark.
+  await page.route('**/assets/*.js', (route) => route.abort());
+  await page.reload();
+  expect(await schemeOf(page)).toEqual(lightScheme);
+  await page.unroute('**/assets/*.js');
+
+  await page.reload();
+  await expect(page.getByRole('combobox').or(page.getByRole('radio').first())).toBeVisible();
+  expect(await schemeOf(page)).toEqual(lightScheme);
+  await openAppearance(page).catch(() => {});
+  await page.getByRole('radio', { name: /Midnight/ }).check();
+  await expect
+    .poll(() => schemeOf(page))
+    .toEqual({ scheme: 'dark', background: 'rgb(11, 14, 20)' });
+  expect(state.errors).toEqual([]);
+});
+
+test('light theme has no serious automated accessibility violations', async ({ page }) => {
+  const value = '{"version":1,"preset":"light","accent":null}';
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(
+    (value) => localStorage.setItem('xseek-match-theme-snapshot', value),
+    value,
+  );
+  const state = await fixture(page);
+  state.values['xseek-match-theme'] = value;
+  await page.reload();
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole('combobox').fill('Show S01');
+  await page.getByRole('combobox').press('Enter');
+  await page.locator('.release-group summary').first().click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: '1080p', exact: true }).click();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  for (const name of ['Indexers', 'Integrations', 'Matching', 'Appearance', 'Statistics']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { name: new RegExp(`^${name}`) }).first()).toBeVisible();
+    await expectAccessible(page);
+  }
+
+  await page.route('**/api/auth/status', (route) =>
+    route.fulfill({ json: { setup: false, authenticated: false, onboarded: true } }),
+  );
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(await schemeOf(page)).toEqual(lightScheme);
+  await expectAccessible(page);
+  expect(state.errors).toEqual([]);
+});
+
 test('info panel offers the AGPL source link', async ({ page }) => {
   await fixture(page);
   await openAppearance(page);

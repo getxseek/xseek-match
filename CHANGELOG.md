@@ -7,6 +7,9 @@ All notable changes to xseek match will be documented in this file.
 ### Matching
 - **Settings → Matching → Release tiers** ranks release groups by [TRaSH Guides](https://trash-guides.info) or [Dictionarry](https://dictionarry.dev) tiers and marks each with its tier (`WEB T1`, `BD T2`, `LQ`, `Banned`). With TRaSH, movies use the Radarr formats, series the Sonarr ones, and anime the anime tiers; anime is detected from the Sonarr series type, the anime category or `[Group]` naming. With Dictionarry, pick one of its quality profiles (`1080p Quality`, `2160p Efficient` and so on); it has no anime tiers. Off by default.
 
+### Appearance
+- Added a Light theme under **Settings → Appearance**. xseek stays the default.
+
 ## 0.3.0 - 2026-11-26
 
 ### Auth & Security

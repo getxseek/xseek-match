@@ -42,7 +42,7 @@ function lift(color: string, to: string, against: string, target: number) {
   return null;
 }
 
-function accentRoles(accent: string, base: ThemeTokens) {
+function accentRoles(accent: string, base: ThemeTokens, light: boolean) {
   const { paper, ink, background, foreground } = base;
   const onAccent = [foreground, background, paper, ink].reduce((best, candidate) =>
     contrast(candidate, accent) > contrast(best, accent) ? candidate : best,
@@ -69,7 +69,8 @@ function accentRoles(accent: string, base: ThemeTokens) {
     'hold-spark': mix(accent, paper, 0.55),
     'hold-glow': mix(accent, paper, 0.15),
     'hold-glow-strong': accent,
-    'chart-accent': mix(accent, paper, 0.1),
+    // Heatmap cells carry dark text on light themes, so their fill has to stay pale.
+    'chart-accent': light ? mix(accent, ink, 0.45) : mix(accent, paper, 0.1),
     'chart-edge-focus': text ?? mix(accent, paper, 0.5),
   };
   return { roles, issues };
@@ -86,6 +87,10 @@ export function presetTokens(id: ThemePreference['preset']): ThemeTokens {
 export function resolveTheme(preference: ThemePreference): ResolvedTheme {
   const tokens = presetTokens(preference.preset);
   if (!preference.accent || preference.accent === tokens.primary) return { tokens, issues: [] };
-  const { roles, issues } = accentRoles(preference.accent, tokens);
+  const { roles, issues } = accentRoles(
+    preference.accent,
+    tokens,
+    presets[preference.preset].scheme === 'light',
+  );
   return { tokens: { ...tokens, ...roles }, issues };
 }

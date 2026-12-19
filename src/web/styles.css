@@ -64,6 +64,8 @@
   --danger-muted: #e48d91;
   --status-partial: #e5b45a;
   --status-unavailable: #ed666d;
+  --toggle-knob: #ffffff;
+  --on-danger: #ffffff;
   --star: #e9b45a;
   --star-muted: #b6a585;
   --evidence-exact: #6bf178;
@@ -139,6 +141,7 @@
   --gray-dd: color-mix(in srgb, var(--paper) 86.67%, var(--ink));
   --gray-ed: color-mix(in srgb, var(--paper) 92.94%, var(--ink));
   --gray-ee: color-mix(in srgb, var(--paper) 93.33%, var(--ink));
+  --shadow-strength: 1;
   color-scheme: dark;
 }
 

@@ -319,10 +319,10 @@
   border-radius: 12px;
   background: var(--gray-11);
   color: var(--gray-ee);
-  box-shadow: 0 24px 90px #0009;
+  box-shadow: 0 24px 90px rgb(0 0 0 / calc(60% * var(--shadow-strength)));
 }
 .integration-remove-dialog::backdrop {
-  background: #0009;
+  background: rgb(0 0 0 / calc(60% * var(--shadow-strength)));
 }
 .integration-remove-dialog h2 {
   margin: 0 0 24px;
@@ -346,7 +346,7 @@
 }
 .integration-remove-dialog-actions .integration-confirm-delete {
   background: var(--danger);
-  color: var(--paper);
+  color: var(--on-danger);
 }
 .integration-remove-dialog-actions .integration-confirm-delete:hover:not(:disabled) {
   background: var(--danger-strong);

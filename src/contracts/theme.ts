@@ -14,6 +14,7 @@ export const themePresetIds = [
   'catppuccin',
   'github-dark',
   'rose-pine',
+  'light',
 ] as const;
 export type ThemePresetId = (typeof themePresetIds)[number];
 export type ThemePreference = {

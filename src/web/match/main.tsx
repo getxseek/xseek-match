@@ -85,6 +85,7 @@ import { trackerAbbreviation } from './settings/indexers/tracker-abbreviations';
 import { loadTrackerDefinitions } from './settings/indexers/tracker-definitions';
 import { StatisticsPanel } from './statistics/statistics';
 import './style.css';
+import './theme/light.css';
 
 type SettingsCategory =
   | 'indexers'

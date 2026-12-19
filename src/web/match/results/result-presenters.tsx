@@ -118,11 +118,11 @@ export function MatchEvidence({ evidence, rows }: { evidence: string; rows: Resu
 }
 export function IndexerIcon({ src }: { src?: string }) {
   const [failed, setFailed] = useState(false);
-  const [tint, setTint] = useState(false);
+  const [tint, setTint] = useState<string>();
   const imageRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     setFailed(false);
-    setTint(false);
+    setTint(undefined);
     const image = imageRef.current;
     if (image?.complete && image.naturalWidth) inspect(image);
   }, [src]);
@@ -152,16 +152,15 @@ export function IndexerIcon({ src }: { src?: string }) {
         brightness += (0.2126 * r + 0.7152 * g + 0.0722 * b) * alpha;
         chroma += (Math.max(r, g, b) - Math.min(r, g, b)) * alpha;
       }
-      // Limit tinting to dark neutral artwork with transparent surroundings.
-      setTint(
-        weight > 0 &&
-          transparent > (data.length / 4) * 0.05 &&
-          brightness / weight < 90 &&
-          chroma / weight < 18 &&
-          brightWeight / weight < 0.02,
-      );
+      const neutral = weight > 0 && transparent > (data.length / 4) * 0.05 && chroma / weight < 18;
+      // Limit tinting to neutral artwork with transparent surroundings: dark marks vanish on dark
+      // themes, bright ones on light themes.
+      if (neutral && brightness / weight < 90 && brightWeight / weight < 0.02)
+        setTint('icon-neutral-tint');
+      else if (neutral && brightness / weight > 200) setTint('icon-bright-tint');
+      else setTint(undefined);
     } catch {
-      setTint(false);
+      setTint(undefined);
     }
   }
   return (
@@ -169,7 +168,7 @@ export function IndexerIcon({ src }: { src?: string }) {
       {src && !failed ? (
         <img
           ref={imageRef}
-          className={tint ? 'icon-neutral-tint' : undefined}
+          className={tint}
           src={src}
           alt=""
           loading="lazy"
