@@ -16,6 +16,8 @@ export type ArrLookupResult = {
   seasons: number[];
   tmdbId?: number;
   fallback?: boolean;
+  /** Sonarr series type `anime`, or a Japanese animated film in Radarr. Unset for external results. */
+  anime?: boolean;
 };
 
 type ArrConnection = Pick<Connection, 'kind' | 'baseUrl' | 'apiKey' | 'name'>;
@@ -48,6 +50,15 @@ function sonarrSeasons(row: any): number[] {
     .slice(0, 100);
 }
 
+function isAnime(row: any, connection: ArrConnection): boolean {
+  if (connection.kind === 'sonarr') return row.seriesType === 'anime';
+  return (
+    Array.isArray(row.genres) &&
+    row.genres.includes('Animation') &&
+    row.originalLanguage?.name === 'Japanese'
+  );
+}
+
 function toLookupResult(row: any, connection: ArrConnection): ArrLookupResult | undefined {
   const externalId = connection.kind === 'sonarr' ? row.tvdbId : row.tmdbId;
   if (typeof row.title !== 'string' || !Number.isSafeInteger(externalId) || externalId <= 0) {
@@ -64,6 +75,7 @@ function toLookupResult(row: any, connection: ArrConnection): ArrLookupResult | 
     imdb: typeof row.imdbId === 'string' && IMDB_ID.test(row.imdbId) ? row.imdbId : undefined,
     poster: rowPoster(row),
     seasons: connection.kind === 'sonarr' ? sonarrSeasons(row) : [],
+    anime: isAnime(row, connection),
   };
 }
 

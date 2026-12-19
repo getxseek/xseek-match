@@ -25,6 +25,13 @@ import {
   useState,
   type FormEvent,
 } from 'react';
+import {
+  defaultGrabTarget,
+  grabModeKey,
+  grabTargetKey,
+  parseGrabTargetPreference,
+  type GrabTargetPreference,
+} from '../../contracts/preferences';
 import { decodeResults } from '../../contracts/search';
 import {
   defaultMatching,
@@ -50,12 +57,15 @@ import '../styles.css';
 import { authFetch, responseJson } from './auth/auth-client';
 import { ActivityPanel } from './results/activity';
 import { useQuiPresence } from './results/qui';
-import { IndexerIcon } from './results/result-presenters';
+import { grabRowKey, IndexerIcon, type GrabRowState } from './results/result-presenters';
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
+import { useTierSettings, useTierSnapshot, useTrashRanks } from './results/trash';
 import { useTrackerAccounts } from './results/accounts';
 import {
+  buildActiveFilterPills,
   matchesSearchResultFilters,
+  parseTextFilterTokens,
   SearchFilterPopover,
   SearchLoadingSkeleton,
 } from './search/search-filters';
@@ -259,6 +269,11 @@ function App() {
   );
   const [customNames, setCustomNames] = useState<Record<string, string>>(loadSavedCustomNames);
   const [saveError, setSaveError] = useState('');
+  const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
+  const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
+    () => parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+  );
+  const [grabTargetLabel, setGrabTargetLabel] = useState('Prowlarr');
   const [, setDefinitionsVersion] = useState(0);
 
   function saveMatching(config: MatchingConfig): boolean {
@@ -324,9 +339,54 @@ function App() {
 
   useEffect(() => {
     const onSaveFailed = () => setSaveError('Could not save preferences to SQLite.');
+    const onPreferencesChanged = () => {
+      setGrabMode(preferences.getItem(grabModeKey) === 'true');
+      setGrabTarget(
+        parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
+      );
+    };
     window.addEventListener('preferences-save-error', onSaveFailed);
-    return () => window.removeEventListener('preferences-save-error', onSaveFailed);
+    window.addEventListener('preferences-changed', onPreferencesChanged);
+    return () => {
+      window.removeEventListener('preferences-save-error', onSaveFailed);
+      window.removeEventListener('preferences-changed', onPreferencesChanged);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!grabMode || grabTarget.kind === 'prowlarr') {
+      setGrabTargetLabel('Prowlarr');
+      return;
+    }
+    const controller = new AbortController();
+    const loadTargetLabel = () => {
+      void authFetch('/api/grab/targets', { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (controller.signal.aborted || !Array.isArray(data?.targets)) return;
+          const match = data.targets.find(
+            (target: {
+              kind?: string;
+              connectionId?: string;
+              instanceId?: number;
+              connectionName?: string;
+              instanceName?: string;
+            }) =>
+              target.kind === 'qui' &&
+              target.connectionId === grabTarget.connectionId &&
+              target.instanceId === grabTarget.instanceId,
+          );
+          setGrabTargetLabel(match ? `${match.connectionName} — ${match.instanceName}` : 'qui');
+        })
+        .catch(() => {});
+    };
+    loadTargetLabel();
+    window.addEventListener('integrations-changed', loadTargetLabel);
+    return () => {
+      controller.abort();
+      window.removeEventListener('integrations-changed', loadTargetLabel);
+    };
+  }, [grabMode, grabTarget]);
 
   function renameTracker(id: number, value: string): void {
     const next = { ...customNames };
@@ -369,6 +429,7 @@ function App() {
   }
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [textFilter, setTextFilter] = useState('');
   const [resolutions, setResolutions] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [resultIncludes, setResultIncludes] = useState<string[]>([]);
@@ -458,6 +519,47 @@ function App() {
   const quiPresence = quiState.matches;
   const [quiOnly, setQuiOnly] = useState(false);
   useEffect(() => setQuiOnly(false), [results]);
+
+  const [grabStates, setGrabStates] = useState<Record<string, GrabRowState>>({});
+  const grabEpoch = useRef(0);
+  useEffect(() => {
+    grabEpoch.current++;
+    setGrabStates({});
+  }, [results]);
+
+  async function grabRelease(row: Result): Promise<void> {
+    const key = grabRowKey(row);
+    const epoch = grabEpoch.current;
+    setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbing' } }));
+    try {
+      const response = await authFetch('/api/grab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guid: row.guid,
+          indexerId: row.indexerId,
+          title: row.title,
+          target: grabTarget,
+        }),
+      });
+      const data = await responseJson(response);
+      if (grabEpoch.current !== epoch) return;
+      if (!response.ok) {
+        setGrabStates((prev) => ({
+          ...prev,
+          [key]: { status: 'error', error: data.error || 'Grab failed' },
+        }));
+        return;
+      }
+      setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbed' } }));
+    } catch (err) {
+      if (grabEpoch.current !== epoch) return;
+      setGrabStates((prev) => ({
+        ...prev,
+        [key]: { status: 'error', error: err instanceof Error ? err.message : 'Grab failed' },
+      }));
+    }
+  }
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -591,8 +693,8 @@ function App() {
   );
 
   const filterSelection = useMemo(
-    () => ({ resolutions, sources, releaseTypes, resultIncludes, resultExcludes }),
-    [resolutions, sources, releaseTypes, resultIncludes, resultExcludes],
+    () => ({ resolutions, sources, releaseTypes, resultIncludes, resultExcludes, textFilter }),
+    [resolutions, sources, releaseTypes, resultIncludes, resultExcludes, textFilter],
   );
   const appliedFilters = useDeferredValue(filterSelection);
 
@@ -604,22 +706,67 @@ function App() {
   const visibleResults = useMemo(
     () =>
       parsedResults
-        .filter(({ row, parsed }) => matchesSearchResultFilters(row, parsed, appliedFilters))
+        .filter(({ row, parsed }) =>
+          matchesSearchResultFilters(row, parsed, appliedFilters, customNames),
+        )
         .map((item) => item.row)
         .filter((row) => !quiOnly || hasQuiMatch(quiPresence[quiResultKey(row)], mode === 'all')),
-    [parsedResults, appliedFilters, quiOnly, quiPresence, mode],
+    [parsedResults, appliedFilters, customNames, quiOnly, quiPresence, mode],
   );
+
+  const textFilterTokens = useMemo(() => parseTextFilterTokens(textFilter), [textFilter]);
 
   const activeFilters =
     resolutions.length +
     sources.length +
     releaseTypes.length +
     resultIncludes.length +
-    resultExcludes.length;
+    resultExcludes.length +
+    textFilterTokens.length;
+
+  const filterPills = useMemo(
+    () =>
+      buildActiveFilterPills(filterSelection, {
+        setTextFilter,
+        setResolutions,
+        setSources,
+        setReleaseTypes,
+        setResultIncludes,
+        setResultExcludes,
+      }),
+    [filterSelection],
+  );
+
+  function clearAllFilters(): void {
+    setTextFilter('');
+    setResolutions([]);
+    setSources([]);
+    setReleaseTypes([]);
+    setResultIncludes([]);
+    setResultExcludes([]);
+    setQuiOnly(false);
+  }
 
   const groups = useMemo(
     () => groupResults(visibleResults, matching, parsedByRow),
     [visibleResults, matching, parsedByRow],
+  );
+
+  const trashSnapshot = useTierSnapshot(useTierSettings());
+  const trashRanks = useTrashRanks(
+    trashSnapshot,
+    groups,
+    visibleResults,
+    parsedByRow,
+    {
+      kind: lastSearch?.selection
+        ? lastSearch.selection.kind === 'radarr'
+          ? 'movie'
+          : 'series'
+        : undefined,
+      anime: lastSearch?.selection?.anime,
+    },
+    mode === 'groups',
   );
 
   const includedTrackers = useMemo(
@@ -1009,6 +1156,8 @@ function App() {
                 excludedTrackerCount={availability.trackers.length - includedTrackers.length}
                 parsedResolutions={parsedResolutions}
                 sourceOptions={sourceOptions}
+                textFilter={textFilter}
+                setTextFilter={setTextFilter}
                 resolutions={resolutions}
                 setResolutions={setResolutions}
                 sources={sources}
@@ -1025,6 +1174,7 @@ function App() {
                   filterTrigger.current?.focus();
                 }}
                 onReset={() => {
+                  setTextFilter('');
                   setResolutions([]);
                   setSources([]);
                   setReleaseTypes([]);
@@ -1078,8 +1228,19 @@ function App() {
             onToggleQui={() => setQuiOnly((value) => !value)}
             allowedResults={allowedResults}
             matching={matching}
+            trashRanks={trashRanks}
             lastSearch={lastSearch}
             accounts={accounts}
+            grabModeEnabled={grabMode}
+            grabStates={grabStates}
+            grabTargetLabel={grabTargetLabel}
+            grabTargetKind={grabTarget.kind}
+            onGrab={(row) => void grabRelease(row)}
+            textFilter={textFilter}
+            onTextFilterChange={setTextFilter}
+            filterPills={filterPills}
+            hasActiveFilters={activeFilters > 0 || quiOnly}
+            onClearFilters={clearAllFilters}
           />
         </main>
       )}

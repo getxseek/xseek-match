@@ -49,6 +49,7 @@ function mergeByKey(resultsPerInstance: AliasedResult[][]): MergedResult[] {
     if (!existing.imdb && row.imdb) existing.imdb = row.imdb;
     if (!existing.tmdbId && row.tmdbId) existing.tmdbId = row.tmdbId;
     if (!existing.poster && row.poster) existing.poster = row.poster;
+    existing.anime ||= row.anime;
     if (!existing.sources.includes(row.source)) existing.sources.push(row.source);
   }
   return [...merged.values()];

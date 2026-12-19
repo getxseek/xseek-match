@@ -298,6 +298,7 @@ export class SearchService {
         raw = await fetchResults();
         textFallback = true;
       }
+      options.prowlarrService.rememberGrabGuids(raw);
       const results = normalizeProwlarrResults(raw, excluded).filter(
         (result) => !includedIds || includedIds.has(result.indexerId),
       );

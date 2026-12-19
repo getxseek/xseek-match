@@ -28,6 +28,11 @@ xseek match doesn't bundle this data. It downloads it while running.
 - **Scene numbering** comes from [TheXEM](https://thexem.info), which is community-maintained.
 - **Posters and titles** come from your own Sonarr and Radarr. Those images are usually served by TMDB or TheTVDB.
 
+## Bundled data
+
+- **TRaSH tiers** (`src/domain/trash/formats.generated.ts`) are release-group custom formats from [TRaSH Guides](https://github.com/TRaSH-Guides/Guides), licensed under MIT, Copyright (c) 2021 TRaSH. `scripts/update-trash-formats.mjs` regenerates the file; it records the source commit.
+- **Dictionarry tiers** (`src/domain/trash/dictionarry.generated.ts`, `dictionarry-profiles.generated.ts`) are release-group custom formats and profile scores from the [Dictionarry database](https://github.com/Dictionarry-Hub/database), licensed under MIT by the Dictionarry Team. `scripts/update-dictionarry-formats.mjs` regenerates the files; it records the source commit.
+
 ## Origins of the code
 
 - **Release-name parser** (`src/parser/`): derived from detect-core v4 (`detect-core:9bd5477`).

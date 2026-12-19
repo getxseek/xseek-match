@@ -18,7 +18,7 @@ type PinnedResponse = {
 type PinnedRequestOptions = {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
-  payload?: string;
+  payload?: string | Buffer;
   maxBytes: number;
   timeoutMs: number;
 };
@@ -63,7 +63,7 @@ export function pinnedRequest(url: URL, options: PinnedRequestOptions): Promise<
       },
       (response) => {
         const statusCode = response.statusCode ?? 0;
-        if (statusCode !== 200) {
+        if (statusCode < 200 || statusCode >= 300) {
           response.resume();
           resolve({ statusCode, headers: response.headers, body: Buffer.alloc(0) });
           return;

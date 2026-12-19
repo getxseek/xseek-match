@@ -20,10 +20,62 @@ export function isExternalLookupEnabled(
   return isExternalLookupEnvEnabled(env) && preferenceValue !== 'false';
 }
 
+export const grabModeKey = 'xseek-match-grab-mode';
+export const grabModeDefault = 'false';
+export const grabTargetKey = 'xseek-match-grab-target';
+
+export type GrabTargetPreference =
+  { kind: 'prowlarr' } | { kind: 'qui'; connectionId: string; instanceId: number };
+
+export const defaultGrabTarget: GrabTargetPreference = { kind: 'prowlarr' };
+
+export function parseGrabTargetPreference(
+  value: string | null | undefined,
+): GrabTargetPreference | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.kind === 'prowlarr' && Object.keys(parsed).length === 1) {
+      return { kind: 'prowlarr' };
+    }
+    if (
+      parsed.kind === 'qui' &&
+      Object.keys(parsed).length === 3 &&
+      typeof parsed.connectionId === 'string' &&
+      parsed.connectionId.trim().length > 0 &&
+      parsed.connectionId.length <= 128 &&
+      typeof parsed.instanceId === 'number' &&
+      Number.isSafeInteger(parsed.instanceId) &&
+      parsed.instanceId >= 1
+    ) {
+      return {
+        kind: 'qui',
+        connectionId: parsed.connectionId,
+        instanceId: parsed.instanceId,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function grabTargetPreference(
+  values: Record<string, string | undefined>,
+): GrabTargetPreference {
+  return parseGrabTargetPreference(values[grabTargetKey]) ?? defaultGrabTarget;
+}
+
+export function grabModeEnabled(values: Record<string, string | undefined>): boolean {
+  return values[grabModeKey] === 'true';
+}
+
 export const preferenceKeys = [
   'xseek-match-recent-hidden',
   'xseek-match-strict-arr',
   externalLookupKey,
+  'xseek-match-tiers',
   'xseek-match-matching',
   'xseek-match-excluded-trackers',
   'xseek-match-important',
@@ -33,6 +85,8 @@ export const preferenceKeys = [
   'xseek-match-page',
   'xseek-match-category',
   'xseek-match-cache-ttl',
+  grabModeKey,
+  grabTargetKey,
   themeKey,
 ];
 export function validatePreferences(values: Record<string, string>) {
@@ -55,8 +109,17 @@ export function validatePreferences(values: Record<string, string>) {
         ([id, name]) => /^\d+$/.test(id) && typeof name === 'string' && name.length <= 60,
       );
     let valid = true;
-    if (key === 'xseek-match-strict-arr' || key === externalLookupKey)
+    if (['xseek-match-strict-arr', externalLookupKey, grabModeKey].includes(key))
       valid = typeof parsed === 'boolean';
+    if (key === grabTargetKey) valid = parseGrabTargetPreference(value) !== null;
+    if (key === 'xseek-match-tiers')
+      valid =
+        !!parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.enabled === 'boolean' &&
+        ['trash', 'dictionarry'].includes(parsed.source) &&
+        typeof parsed.profile === 'string' &&
+        parsed.profile.length <= 60;
     if (key === 'xseek-match-page') valid = ['search', 'settings', 'history'].includes(parsed);
     if (key === 'xseek-match-category')
       valid = [
