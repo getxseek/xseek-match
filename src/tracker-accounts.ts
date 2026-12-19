@@ -14,9 +14,6 @@ export type TrackerAccount = {
   seeding?: number;
   seedSizeGib?: number;
   bonusPoints?: number;
-  hitAndRuns?: number;
-  /** Hit and runs added in the last week. Unset when Yata has no history to tell. */
-  newHitAndRuns?: number;
   /** Average upload over the last two weeks. */
   uploadGibPerDay?: number;
   warnings?: number;
@@ -69,25 +66,21 @@ export function seedGoal(
 /** A grab adding less than this share of what a goal still needs isn't worth pointing out. */
 const MIN_GOAL_SHARE = 0.01;
 
-type GoalProgress = { text: string; detail: string };
-
-/** How seeding a release moves the account towards its goal, or null when it barely does. */
-export function goalProgress(
+/** How seeding a release helps the goal, or null when it barely does. */
+export function goalNote(
   account: TrackerAccount | undefined,
   sizeBytes: number,
-): GoalProgress | null {
+): { text: string; reached: boolean } | null {
   const goal = account?.goal;
   const seeding = account?.seedSizeGib;
   if (!goal || seeding === undefined) return null;
   const sizeGib = sizeBytes / GIB;
   const missing = goal.seedSizeGib - seeding;
   if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
+  const reached = sizeGib >= missing;
   return {
-    text:
-      sizeGib >= missing
-        ? `Reaches ${goal.rank} seed size`
-        : `+${formatGib(sizeGib)} to ${goal.rank}`,
-    detail: `Seeding ${formatGib(seeding)} of ${formatGib(goal.seedSizeGib)}`,
+    text: reached ? `Reaches ${goal.rank} seed size` : `Towards ${goal.rank}`,
+    reached,
   };
 }
 
@@ -101,7 +94,10 @@ export type GrabImpact = {
   overBuffer: boolean;
   /** The tracker's minimum ratio, when the grab would leave the account under it. */
   belowMinimum?: number;
-  /** The held rank, when the grab would take the ratio from meeting what it asks to under it. */
+  /**
+   * The held rank, when the grab would take the ratio from meeting what it asks to under it. Not a
+   * certain demotion: some trackers never take a rank away.
+   */
   belowRank?: TrackerRank;
   /** The same for the next rank up. */
   belowNextRank?: TrackerRank;
@@ -164,52 +160,43 @@ export function grabRisks(impact: GrabImpact | null | undefined): string[] {
   ].filter((risk): risk is string => !!risk);
 }
 
-/**
- * The held rank's ratio, when a grab goes under it. Not a certain demotion: the ratio is what it
- * takes to reach the rank, and some trackers never take one away.
- */
-export function rankNote(impact: GrabImpact | null | undefined): string | null {
-  const rank = impact?.belowRank;
-  return rank ? `Below ${rank.name}'s ${rank.minRatio} ratio` : null;
-}
+/** What the Yata icon on a row says about a grab. */
+export type GrabMark = {
+  tone: 'goal' | 'plain' | 'warning' | 'danger';
+  chevrons: 0 | 1 | 2;
+  label: string;
+};
 
 /**
- * Hit and runs that need attention now. Most trackers never lower the count, so a total alone
- * could be years old and long served.
+ * The one thing worth knowing about a grab, worst first, or null when it changes little. Drawbacks
+ * point down and goals up; two chevrons mean a tracker's minimum is broken or a goal is reached.
  */
-export function hitAndRunNote(
-  account: TrackerAccount | undefined,
-  rules?: TrackerRules,
-): string | null {
-  const open = rules?.hitAndRunsAreCurrent;
-  const count = (open ? account?.hitAndRuns : account?.newHitAndRuns) ?? 0;
-  if (!count) return null;
-  return `${count} ${open ? 'open' : 'new'} hit and run${count === 1 ? '' : 's'}`;
-}
-
-export type GrabNote = { tone: 'free' | 'danger' | 'warning' | 'muted'; text: string };
-
-/** The one thing worth knowing about a grab before making it, or null when it costs little. */
-export function grabNote(
+export function grabMark(
   account: TrackerAccount | undefined,
   sizeBytes: number,
   freeleech: boolean,
   rules?: TrackerRules,
-): GrabNote | null {
-  if (freeleech) return { tone: 'free', text: 'Freeleech' };
+): GrabMark | null {
   if (!account) return null;
   const impact = grabImpact(account, sizeBytes, freeleech, rules);
   const [risk] = grabRisks(impact);
-  if (risk) return { tone: 'danger', text: risk };
-  const rank = rankNote(impact);
-  if (rank) return { tone: 'warning', text: rank };
-  const hitAndRuns = hitAndRunNote(account, rules);
-  if (hitAndRuns) return { tone: 'warning', text: hitAndRuns };
+  if (risk) {
+    return impact!.belowMinimum === undefined
+      ? { tone: 'warning', chevrons: 1, label: risk }
+      : { tone: 'danger', chevrons: 2, label: risk };
+  }
+  if (impact?.belowRank) {
+    const { name, minRatio } = impact.belowRank;
+    return { tone: 'warning', chevrons: 1, label: `Below the ${minRatio} ratio ${name} needs` };
+  }
+
+  const goal = goalNote(account, sizeBytes);
+  if (goal) return { tone: 'goal', chevrons: goal.reached ? 2 : 1, label: goal.text };
 
   const before = impact?.ratioBefore?.toFixed(2);
   const after = impact?.ratioAfter?.toFixed(2);
   if (before && after && before !== after && impact!.ratioAfter! < COMFORTABLE_RATIO) {
-    return { tone: 'muted', text: `Ratio ${before} → ${after}` };
+    return { tone: 'plain', chevrons: 0, label: `Ratio ${before} → ${after}` };
   }
   return null;
 }
@@ -229,10 +216,9 @@ export function grabScore(
   if (freeleech) score += 2;
   const impact = grabImpact(account, row.size, freeleech, rules);
   if (grabRisks(impact).length) score -= 3;
-  else if (goalProgress(account, row.size)) score += 1;
-  if (rankNote(impact)) score -= 1;
+  else if (goalNote(account, row.size)) score += 1;
+  if (impact?.belowRank) score -= 1;
   if (row.seeders === 0) score -= 3;
-  if (hitAndRunNote(account, rules)) score -= 1;
   if (account.status === 'error') score -= 1;
   return score;
 }

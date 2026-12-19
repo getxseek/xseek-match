@@ -1,5 +1,13 @@
 import { Award, ChevronDown } from 'lucide-react';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { isFreeleech, type Result } from '../../../domain/matching/group';
 import {
@@ -11,12 +19,10 @@ import {
   accountProblem,
   formatGib,
   GIB,
-  goalProgress,
+  goalNote,
   grabImpact,
-  grabNote,
-  hitAndRunNote,
+  grabMark,
   refreshedAgo,
-  type GrabNote as GrabNoteType,
   type TrackerAccount,
 } from '../../../tracker-accounts';
 import { authFetch } from '../auth/auth-client';
@@ -74,7 +80,7 @@ function formatDays(days: number): string {
 type Detail = {
   label: string;
   value: string;
-  tone?: GrabNoteType['tone'] | 'goal';
+  tone?: 'free' | 'danger' | 'warning' | 'goal';
   /** Shares of a goal, as percentages: what's there now and what the grab adds. */
   progress?: { now: number; added: number };
 };
@@ -94,7 +100,9 @@ function grabDetails(
   rules?: TrackerRules,
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
-  const goal = goalProgress(account, row.size) ? account?.goal : undefined;
+  const goal = goalNote(account, row.size) ? account?.goal : undefined;
+  const seedHours = minSeedHours(rules, row.title, row.size);
+  const exempt = rules?.seedExemptRatio;
   const goalShare = goal ? (account!.seedSizeGib! / goal.seedSizeGib) * 100 : 0;
   return [
     {
@@ -130,7 +138,7 @@ function grabDetails(
         impact?.bufferAfterGib === undefined
           ? ''
           : formatChange(formatGib(account!.bufferGib!), formatGib(impact.bufferAfterGib)),
-      tone: impact?.overBuffer ? ('danger' as const) : undefined,
+      tone: impact?.overBuffer ? ('warning' as const) : undefined,
     },
     {
       label: 'Earned back in',
@@ -159,12 +167,10 @@ function grabDetails(
       },
     },
     {
-      label: 'Hit and runs',
-      value:
-        account && hitAndRunNote(account, rules)
-          ? `${account.hitAndRuns}${rules?.hitAndRunsAreCurrent ? '' : ` (${account.newHitAndRuns} new)`}`
-          : '',
-      tone: 'warning' as const,
+      label: 'Seed time',
+      value: seedHours
+        ? `${formatSeedTime(seedHours)}${exempt ? ` or ${exempt.toFixed(1)} ratio` : ''}`
+        : '',
     },
     {
       label: 'Warnings',
@@ -182,8 +188,6 @@ function moreDetails(
   shown: Detail[],
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
-  const seedHours = minSeedHours(rules, row.title, row.size);
-  const exempt = rules?.seedExemptRatio;
   const gib = (value: number | undefined) => (value === undefined ? '' : formatGib(value));
   return [
     { label: 'Ratio', value: account?.ratio?.toFixed(2) ?? '' },
@@ -198,16 +202,9 @@ function moreDetails(
       value: gib(account?.goal?.seedSizeGib),
     },
     { label: 'Seeding', value: account?.seeding?.toLocaleString() ?? '' },
-    { label: 'Hit and runs', value: account?.hitAndRuns?.toLocaleString() ?? '' },
     {
       label: 'Promotion',
       value: account?.target ? `${account.target.met} of ${account.target.total} met` : '',
-    },
-    {
-      label: 'Seed time',
-      value: seedHours
-        ? `${formatSeedTime(seedHours)}${exempt ? ` or ${exempt.toFixed(1)} ratio` : ''}`
-        : '',
     },
     { label: 'Minimum ratio', value: rules?.minRatio ? String(rules.minRatio) : '' },
   ].filter(({ label, value }) => value && !shown.some((detail) => detail.label === label));
@@ -236,19 +233,30 @@ function DetailList({ details }: { details: Detail[] }) {
   });
 }
 
-type TrackerNameProps = {
+type AccountCardProps = {
   row: Result;
   name: string;
-  icon?: string;
   account?: TrackerAccount;
   rules?: TrackerRules;
+  className: string;
+  /** Names the button when it only has an icon. Such a button repeats the tracker name's card. */
+  iconLabel?: string;
+  children: ReactNode;
 };
 
 /** Long enough to move the mouse from the name to the card. */
 const CLOSE_DELAY = 200;
 
-/** Tracker name, its seeding time, and a card with what the grab would change there. */
-export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
+/** A button that opens a card with what the grab would change on the tracker. */
+function AccountCard({
+  row,
+  name,
+  account,
+  rules,
+  className,
+  iconLabel,
+  children,
+}: AccountCardProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -317,48 +325,40 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
     };
   }, [open]);
 
-  const label = (
-    <span className="result-indexer-name">
-      <IndexerIcon src={icon} />
-      <span>{name}</span>
-    </span>
-  );
   const grab = grabDetails(row, account, rules);
   const rest = moreDetails(row, account, rules, grab);
   // Without an account there are only a few rules, so nothing is folded.
   const main = account ? grab : [...grab, ...rest];
   const more = account ? rest : [];
   const problem = account && accountProblem(account);
-  const seedHours = minSeedHours(rules, row.title, row.size);
 
+  if (!account && !main.length) return children;
   return (
-    <span className="result-indexer">
-      {account || main.length ? (
-        <button
-          ref={button}
-          type="button"
-          className="result-indexer-button"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
-          onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
-          onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
-          onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
-          onKeyDown={(event) => {
-            // The card sits at the end of the page, so Tab has to be led into it.
-            if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
-            event.preventDefault();
-            toggle.current.focus();
-          }}
-          onClick={show}
-        >
-          {label}
-        </button>
-      ) : (
-        label
-      )}
-      {seedHours && <span className="seed-time">Seed {formatSeedTime(seedHours)}</span>}
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={iconLabel}
+        // The tracker name already gives the keyboard this card.
+        tabIndex={iconLabel ? -1 : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+        onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+        onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+        onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
+        onKeyDown={(event) => {
+          // The card sits at the end of the page, so Tab has to be led into it.
+          if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
+          event.preventDefault();
+          toggle.current.focus();
+        }}
+        onClick={show}
+      >
+        {children}
+      </button>
       {open &&
         createPortal(
           <div
@@ -414,42 +414,83 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
           </div>,
           document.body,
         )}
+    </>
+  );
+}
+
+type TrackerNameProps = {
+  row: Result;
+  name: string;
+  icon?: string;
+  account?: TrackerAccount;
+  rules?: TrackerRules;
+};
+
+export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
+  return (
+    <span className="result-indexer">
+      <AccountCard
+        row={row}
+        name={name}
+        account={account}
+        rules={rules}
+        className="result-indexer-button"
+      >
+        <span className="result-indexer-name">
+          <IndexerIcon src={icon} />
+          <span>{name}</span>
+        </span>
+      </AccountCard>
     </span>
   );
 }
 
 /** What the grab costs, under the release size. */
-export function GrabNote({
-  row,
-  account,
-  rules,
-}: {
-  row: Result;
-  account?: TrackerAccount;
-  rules?: TrackerRules;
-}) {
-  const note = grabNote(account, row.size, isFreeleech(row), rules);
-  return note && <small className={`grab-note is-${note.tone}`}>{note.text}</small>;
+/** One chevron for a nudge, two for a goal reached or a tracker minimum broken. */
+function MarkChevrons({ count, down }: { count: 1 | 2; down: boolean }) {
+  const height = count === 2 ? 11 : 7;
+  const paths = down
+    ? ['M1.5 2 5 5.5 8.5 2', 'M1.5 6 5 9.5 8.5 6']
+    : ['M1.5 5.5 5 2l3.5 3.5', 'M1.5 9.5 5 6l3.5 3.5'];
+  return (
+    <svg
+      className="yata-chevrons"
+      width={10}
+      height={height}
+      viewBox={`0 0 10 ${height}`}
+      aria-hidden="true"
+    >
+      {paths.slice(0, count).map((path) => (
+        <path key={path} d={path} />
+      ))}
+    </svg>
+  );
 }
 
-/** Marks a release that moves the account towards its seed size goal. */
-export function GoalBadge({ row, account }: { row: Result; account?: TrackerAccount }) {
-  const progress = goalProgress(account, row.size);
+/** Marks a grab that helps a goal or costs the account something, and opens the card. */
+export function YataBadge({ row, name, account, rules }: Omit<TrackerNameProps, 'icon'>) {
+  const mark = grabMark(account, row.size, isFreeleech(row), rules);
+  if (!mark) return null;
+  const { tone, chevrons, label } = mark;
   return (
-    progress && (
-      <span className="goal-badge" title={progress.detail}>
-        <img src="/icons/yata.svg" width={14} height={14} alt="" />
-        {progress.text}
-      </span>
-    )
+    <AccountCard
+      row={row}
+      name={name}
+      account={account}
+      rules={rules}
+      className={`yata-badge is-${tone}`}
+      iconLabel={label}
+    >
+      <span className={`yata-mark has-${chevrons}`} />
+      {chevrons > 0 && <MarkChevrons count={chevrons === 2 ? 2 : 1} down={tone !== 'goal'} />}
+    </AccountCard>
   );
 }
 
 export function BestPick({ reason }: { reason: string }) {
   return (
-    <span className="best-pick" title={reason}>
-      <Award size={13} aria-hidden="true" />
-      Best pick
+    <span className="best-pick" role="img" aria-label="Best pick" title={`Best pick: ${reason}`}>
+      <Award size={15} aria-hidden="true" />
     </span>
   );
 }

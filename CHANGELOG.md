@@ -5,18 +5,16 @@ All notable changes to xseek match will be documented in this file.
 ## Unreleased
 
 ### Results
-- Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio, new hit and runs or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
-- Rows show the tracker's seed time, worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
-- Hover, focus or tap a tracker name for what the grab would change there, such as your ratio and buffer before and after. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
-- A Yata badge marks releases that move you towards a rank's seed size, such as `+58.1 GiB to Archivist`. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
-- The suggested copy is labelled **Best pick**. It's the one freeleech copy, the one that helps your goal or the only one without a drawback, and copies without seeders are never picked.
+- With Yata connected, a Yata icon on a row shows what the grab does to your account. One amber chevron down means it goes over your buffer or below your rank's ratio, and two red ones mean below the tracker's minimum ratio. Without a chevron, it only lowers your ratio a little. Grabs that change little have no icon.
+- Hover, focus or tap a tracker name, or its Yata icon, for the numbers: your ratio and buffer before and after, and the tracker's seed time. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
+- Seed times are worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
+- A green chevron up marks releases that move you towards a rank's seed size, and two mark ones big enough to reach it. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
+- A medal marks the best copy. It's the one freeleech copy, the one that helps your goal or the only one without a drawback, and copies without seeders are never picked.
 
 ### Changed
 - Grab mode also asks for confirmation when a grab would take you below the tracker's minimum ratio.
+- Hit and runs no longer show or affect the order, since a grab doesn't change them. Yata still lists them.
 - Trackers you're working towards a promotion on no longer rank higher, since a grab may not help with what's left.
-
-### Fixed
-- Old hit and runs no longer warn forever or rank a tracker lower. Only new ones from the last week count, or open ones on trackers that report those. This needs **History** access on the Yata token, which is on by default.
 
 ## 0.4.0 - 2026-12-19
 

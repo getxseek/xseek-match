@@ -25,7 +25,7 @@ type AccountsResponse = {
 };
 
 /** Recent changes to one tracker's account, from Yata's recorded history. */
-type AccountTrend = Pick<TrackerAccount, 'newHitAndRuns' | 'uploadGibPerDay'>;
+type AccountTrend = Pick<TrackerAccount, 'uploadGibPerDay'>;
 
 type CachedRead = YataTracker[] | Map<string, TrackerAccount['target']> | Map<string, AccountTrend>;
 
@@ -33,8 +33,6 @@ type CachedRead = YataTracker[] | Map<string, TrackerAccount['target']> | Map<st
 const SUMMARY_TTL_MS = 5 * 60_000;
 const MAX_TRACKERS = 500;
 const DAY_SECONDS = 24 * 60 * 60;
-/** How long a new hit and run stays flagged, as in Yata. */
-const NEW_HIT_AND_RUN_DAYS = 7;
 /** Less history than this says too little about how fast an account uploads. */
 const MIN_UPLOAD_HISTORY_DAYS = 3;
 const STATUSES: readonly TrackerAccount['status'][] = [
@@ -82,7 +80,6 @@ export function parseYataSummary(data: any): YataTracker[] {
         seeding: count(row.seeding),
         seedSizeGib: number(row.seed_size_gib),
         bonusPoints: number(row.bonus_points),
-        hitAndRuns: count(row.hit_and_runs),
         warnings: count(row.warnings),
         updatedAt: count(row.updated_at) ?? 0,
       },
@@ -105,13 +102,13 @@ export function parseYataTargets(data: any): Map<string, TrackerAccount['target'
   return targets;
 }
 
-/** Reads a `/api/history/series` reply holding daily `uploaded` and `hit_and_runs` points. */
-export function parseYataHistory(data: any, now = Date.now() / 1000): Map<string, AccountTrend> {
+/** Reads a `/api/history/series` reply holding daily `uploaded` points. */
+export function parseYataHistory(data: any): Map<string, AccountTrend> {
   const trends = new Map<string, AccountTrend>();
   if (!data || !Array.isArray(data.series)) return trends;
   for (const row of data.series) {
     const id = text(row?.tracker_id, 64);
-    if (!id || !Array.isArray(row.points)) continue;
+    if (!id || row.field !== 'uploaded' || !Array.isArray(row.points)) continue;
     const points: [number, number][] = row.points.filter(
       (point: any) =>
         Array.isArray(point) && number(point[0]) !== undefined && number(point[1]) !== undefined,
@@ -119,18 +116,9 @@ export function parseYataHistory(data: any, now = Date.now() / 1000): Map<string
     const first = points[0];
     const last = points.at(-1);
     if (!first || !last) continue;
-    const trend = trends.get(id) ?? {};
-
-    if (row.field === 'uploaded') {
-      const days = (last[0] - first[0]) / DAY_SECONDS;
-      const perDay = (last[1] - first[1]) / days;
-      if (days >= MIN_UPLOAD_HISTORY_DAYS && perDay > 0) trend.uploadGibPerDay = perDay;
-    } else if (row.field === 'hit_and_runs') {
-      const since = now - NEW_HIT_AND_RUN_DAYS * DAY_SECONDS;
-      const before = points.filter(([at]) => at <= since).at(-1) ?? first;
-      trend.newHitAndRuns = Math.max(0, Math.round(last[1] - before[1]));
-    }
-    trends.set(id, trend);
+    const days = (last[0] - first[0]) / DAY_SECONDS;
+    const perDay = (last[1] - first[1]) / days;
+    if (days >= MIN_UPLOAD_HISTORY_DAYS && perDay > 0) trends.set(id, { uploadGibPerDay: perDay });
   }
   return trends;
 }
@@ -253,7 +241,7 @@ export class YataAccounts {
         return parseYataHistory(
           await this.request(
             connection,
-            '/api/history/series?fields=uploaded,hit_and_runs&range=14d&granularity=daily',
+            '/api/history/series?fields=uploaded&range=14d&granularity=daily',
           ),
         );
       } catch {

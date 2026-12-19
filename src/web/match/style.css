@@ -2740,60 +2740,92 @@ html {
   outline-offset: 3px;
   border-radius: 4px;
 }
-.seed-time {
-  padding-left: 21px;
-  font-size: 12px;
-  color: var(--gray-88);
-  white-space: nowrap;
-}
-.release-row .grab-note {
+.release-row .freeleech-note {
   display: block;
   white-space: normal;
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--gray-99);
-  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
-  /* The badge is too wide to share a line with the title here. */
-  .release-row .original-title:has(.goal-badge) {
-    flex-wrap: wrap;
-  }
-  .original-title:has(.goal-badge) .release-indicators {
-    flex-wrap: wrap;
-    margin-left: 0;
-    padding-left: 0;
-  }
-  .release-row .grab-note {
+  .release-row .freeleech-note {
     display: inline;
     margin-left: 10px;
   }
 }
-.release-row .grab-note.is-free,
+.release-row .freeleech-note,
 .account-card .is-free,
 .best-pick {
   color: var(--positive-text);
 }
-.release-row .grab-note.is-warning,
 .account-card .is-warning {
   color: var(--warning-muted);
 }
-.release-row .grab-note.is-danger,
 .account-card .is-danger {
   color: var(--danger-text);
 }
-.goal-badge {
+.yata-badge {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px 2px 5px;
-  border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--info) 12%, transparent);
-  color: var(--foreground);
-  font-size: 12px;
-  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 4px 4px 4px 8px;
+  margin: -4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--positive-text);
+  cursor: pointer;
+}
+.yata-badge.is-warning {
+  color: var(--warning-muted);
+}
+.yata-badge.is-danger {
+  color: var(--danger-text);
+}
+.yata-badge:hover {
+  background: var(--gray-19);
+}
+/* The gradients clear the logo's top left corner for the chevrons. */
+.yata-mark {
+  width: 21px;
+  height: 21px;
+  background: var(--gray-aa);
+  mask: url('/icons/yata.svg') center / contain no-repeat;
+  mask-composite: intersect;
+}
+.yata-mark.has-1 {
+  mask-image:
+    url('/icons/yata.svg'), radial-gradient(circle at 2px 4px, transparent 5.4px, #000 5.9px);
+}
+.yata-mark.has-2 {
+  mask-image:
+    url('/icons/yata.svg'), radial-gradient(circle at 2px 5px, transparent 6.6px, #000 7.1px);
+}
+.yata-chevrons {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.has-2 + .yata-chevrons {
+  top: 3px;
+}
+@media (pointer: coarse) {
+  .yata-badge {
+    padding: 12px 8px 12px 12px;
+    margin: -12px -8px;
+  }
+  .yata-chevrons {
+    top: 12px;
+    left: 8px;
+  }
+  .has-2 + .yata-chevrons {
+    top: 11px;
+  }
 }
 .indexer-goal {
   display: flex;

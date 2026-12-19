@@ -14,8 +14,8 @@ import {
 import {
   accountProblem,
   grabImpact,
-  grabNote,
-  goalProgress,
+  grabMark,
+  goalNote,
   grabScore,
   refreshedAgo,
   seedGoal,
@@ -45,7 +45,6 @@ const summary = {
       buffer_gib: 512,
       seeding: 421,
       seed_size_gib: 900,
-      hit_and_runs: 0,
       updated_at: 1783958100,
       api_key: 'never-copied',
     },
@@ -123,7 +122,7 @@ it('parses Yata trackers defensively and joins them to indexers by hostname', ()
     'Yata',
     trackers,
     targets,
-    new Map([['71bf71f14e7e02c3', { newHitAndRuns: 1 }]]),
+    new Map([['71bf71f14e7e02c3', { uploadGibPerDay: 5 }]]),
     indexers,
   );
   expect(joined.accounts.map((row) => [row.indexerId, row.name])).toEqual([
@@ -131,8 +130,8 @@ it('parses Yata trackers defensively and joins them to indexers by hostname', ()
     [2, 'TrackerBeta'],
   ]);
   expect(joined.accounts[0]!.target).toEqual({ met: 4, total: 6, remaining: 2 });
-  expect(joined.accounts[0]!.newHitAndRuns).toBe(1);
-  expect(joined.accounts[1]!.newHitAndRuns).toBeUndefined();
+  expect(joined.accounts[0]!.uploadGibPerDay).toBe(5);
+  expect(joined.accounts[1]!.uploadGibPerDay).toBeUndefined();
   expect(joined.unmatched).toEqual([{ connection: 'Yata', name: 'Not in Prowlarr' }]);
   expect(trackerHost('https://WWW.Example.org./path')).toBe('example.org');
 });
@@ -185,7 +184,7 @@ it('reads accounts through a Yata connection with a bearer token and caches the 
     // Highlights 404s on this server, so there are no targets rather than a failure.
     expect(first.accounts[0]!.target).toBeUndefined();
     // The token has no History access either, which only leaves the trends out.
-    expect(first.accounts[0]!.newHitAndRuns).toBeUndefined();
+    expect(first.accounts[0]!.uploadGibPerDay).toBeUndefined();
     expect(first.failed).toEqual([]);
 
     const requests = seen.length;
@@ -243,28 +242,37 @@ it('suggests one row only when it clearly beats the others', () => {
   expect(suggestedGrab([row(2), row(3)], accounts)).toBeNull();
 });
 
-it('names the one thing worth knowing about a grab', () => {
-  const note = (
+it('marks the one thing worth knowing about a grab', () => {
+  const mark = (
     overrides: Partial<TrackerAccount>,
-    rules: Parameters<typeof grabNote>[3] = {},
+    rules: Parameters<typeof grabMark>[3] = {},
     gib = 30,
-  ) => grabNote(account(overrides), gib * GIB, false, rules)?.text;
+  ) => grabMark(account(overrides), gib * GIB, false, rules);
 
-  expect(grabNote(undefined, GIB, true)?.text).toBe('Freeleech');
-  expect(grabNote(undefined, GIB, false)).toBeNull();
-  expect(note({})).toBe('Ratio 1.50 → 1.15');
-  expect(note({}, {}, 60)).toBe('Over buffer by 10.0 GiB');
-  expect(note({}, { minRatio: 1 }, 60)).toBe('Below 1 minimum');
-  expect(note({}, { ratioless: true }, 60)).toBeUndefined();
-  expect(note({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 })).toBe(
-    undefined,
-  );
+  expect(grabMark(undefined, GIB, false)).toBeNull();
+  expect(grabMark(account(), 60 * GIB, true)).toBeNull();
+  expect(mark({})).toEqual({ tone: 'plain', chevrons: 0, label: 'Ratio 1.50 → 1.15' });
+  expect(mark({}, {}, 60)).toEqual({
+    tone: 'warning',
+    chevrons: 1,
+    label: 'Over buffer by 10.0 GiB',
+  });
+  expect(mark({}, { minRatio: 1 }, 60)).toEqual({
+    tone: 'danger',
+    chevrons: 2,
+    label: 'Below 1 minimum',
+  });
+  expect(mark({}, { ratioless: true }, 60)).toBeNull();
+  expect(
+    mark({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 }),
+  ).toBeNull();
 
-  // A lifetime count only matters while it rises; a current one whenever it is above zero.
-  expect(note({ hitAndRuns: 4, newHitAndRuns: 0 })).toBe('Ratio 1.50 → 1.15');
-  expect(note({ hitAndRuns: 4 })).toBe('Ratio 1.50 → 1.15');
-  expect(note({ hitAndRuns: 4, newHitAndRuns: 1 })).toBe('1 new hit and run');
-  expect(note({ hitAndRuns: 2 }, { hitAndRunsAreCurrent: true })).toBe('2 open hit and runs');
+  // A goal beats a small ratio change, and a drawback beats a goal.
+  const goal = { seedSizeGib: 400, goal: { rank: 'Elite', seedSizeGib: 425 } };
+  expect(mark(goal, {}, 20)).toEqual({ tone: 'goal', chevrons: 1, label: 'Towards Elite' });
+  expect(mark(goal)).toEqual({ tone: 'goal', chevrons: 2, label: 'Reaches Elite seed size' });
+  expect(mark(goal, {}, 60)!.tone).toBe('warning');
+  expect(grabMark(account(goal), 60 * GIB, true)!.tone).toBe('goal');
 });
 
 it('warns when a grab goes under the ratio a rank asks for', () => {
@@ -275,10 +283,11 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
       { name: 'Elite', minRatio: 1.4 },
     ],
   };
-  const held = account({ group: 'Power User', hitAndRuns: 1, newHitAndRuns: 1 });
-  expect(grabNote(held, 30 * GIB, false, rules)).toEqual({
+  const held = account({ group: 'Power User' });
+  expect(grabMark(held, 30 * GIB, false, rules)).toEqual({
     tone: 'warning',
-    text: "Below Power User's 1.2 ratio",
+    chevrons: 1,
+    label: 'Below the 1.2 ratio Power User needs',
   });
   expect(grabImpact(held, 10 * GIB, false, rules)).toMatchObject({
     belowRank: undefined,
@@ -286,9 +295,9 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
   });
   expect(grabScore(row(1, { size: 30 * GIB }), account({ group: 'Power User' }), rules)).toBe(-1);
   // Over buffer is worse, and a ratio already under the rank's isn't this grab's doing.
-  expect(grabNote(held, 60 * GIB, false, rules)?.text).toBe('Over buffer by 10.0 GiB');
+  expect(grabMark(held, 60 * GIB, false, rules)?.label).toBe('Over buffer by 10.0 GiB');
   expect(grabImpact({ ...held, ratio: 1.1 }, 30 * GIB, false, rules)!.belowRank).toBeUndefined();
-  expect(grabNote(held, 30 * GIB, true, rules)?.text).toBe('Freeleech');
+  expect(grabMark(held, 30 * GIB, true, rules)).toBeNull();
 });
 
 it('points out grabs that move an account towards its seed size goal', () => {
@@ -308,13 +317,15 @@ it('points out grabs that move an account towards its seed size goal', () => {
   expect(seedGoal({ ...member, seedSizeGib: undefined }, rules)).toBeUndefined();
 
   const working = { ...member, goal: seedGoal(member, rules) };
-  expect(goalProgress(working, 60 * GIB)).toEqual({
-    text: '+60.0 GiB to Elite',
-    detail: 'Seeding 900.0 GiB of 1000.0 GiB',
+  expect(goalNote(working, 60 * GIB)).toEqual({ text: 'Towards Elite', reached: false });
+  const missing = 1000 - working.seedSizeGib!;
+  expect(goalNote(working, (missing - 1) * GIB)!.reached).toBe(false);
+  expect(goalNote(working, missing * GIB)).toEqual({
+    text: 'Reaches Elite seed size',
+    reached: true,
   });
-  expect(goalProgress(working, 100 * GIB)?.text).toBe('Reaches Elite seed size');
-  expect(goalProgress(working, 0.5 * GIB)).toBeNull();
-  expect(goalProgress(member, 60 * GIB)).toBeNull();
+  expect(goalNote(working, 0.5 * GIB)).toBeNull();
+  expect(goalNote(member, 60 * GIB)).toBeNull();
 
   const accounts = { 1: working, 2: account({ indexerId: 2, bufferGib: 500 }) };
   expect(suggestedGrab([row(1), row(2)], accounts)).toMatchObject({
@@ -326,7 +337,7 @@ it('points out grabs that move an account towards its seed size goal', () => {
   expect(suggestedGrab([row(1), row(2, freeleech)], accounts)!.row.indexerId).toBe(2);
 });
 
-it('reads upload pace and new hit and runs from Yata history', () => {
+it('reads upload pace from Yata history', () => {
   const day = 24 * 60 * 60;
   const now = 1_800_000_000;
   const series = (tracker_id: string, field: string, points: unknown[]) => ({
@@ -334,27 +345,21 @@ it('reads upload pace and new hit and runs from Yata history', () => {
     field,
     points,
   });
-  const trends = parseYataHistory(
-    {
-      series: [
-        series('a', 'uploaded', [[now - 10 * day, 100], ['bad'], [now, 200]]),
-        series('a', 'hit_and_runs', [
-          [now - 10 * day, 2],
-          [now - 8 * day, 3],
-          [now - day, 4],
-        ]),
-        series('b', 'uploaded', [
-          [now - day, 100],
-          [now, 200],
-        ]),
-        series('b', 'hit_and_runs', [[now - 10 * day, 5]]),
-        { field: 'uploaded' },
-      ],
-    },
-    now,
-  );
-  expect(trends.get('a')).toEqual({ uploadGibPerDay: 10, newHitAndRuns: 1 });
-  expect(trends.get('b')).toEqual({ newHitAndRuns: 0 });
+  const trends = parseYataHistory({
+    series: [
+      series('a', 'uploaded', [[now - 10 * day, 100], ['bad'], [now, 200]]),
+      series('a', 'downloaded', [
+        [now - 10 * day, 0],
+        [now, 900],
+      ]),
+      series('b', 'uploaded', [
+        [now - day, 100],
+        [now, 200],
+      ]),
+      { field: 'uploaded' },
+    ],
+  });
+  expect([...trends]).toEqual([['a', { uploadGibPerDay: 10 }]]);
   expect(parseYataHistory({ error: 'x' }).size).toBe(0);
   expect(grabImpact(account({ uploadGibPerDay: 10 }), 60 * GIB, false)!.recoveryDays).toBe(6);
 });

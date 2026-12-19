@@ -38,7 +38,6 @@ export const trackerRulesSnapshot: TrackerRulesSnapshot = {
         minSeedHoursOverGib: 10,
         maxSeedDays: 21,
         seedExemptRatio: 1,
-        hitAndRunsAreCurrent: true,
         ranks: [
           { name: 'Aka-chan' },
           { name: 'User', minRatio: 0.5 },
@@ -133,7 +132,6 @@ export const trackerRulesSnapshot: TrackerRulesSnapshot = {
       rules: {
         minRatio: 0.6,
         minSeedDays: 14,
-        hitAndRunsAreCurrent: true,
         ranks: [
           { name: 'Crumb' },
           { name: 'Power User', minRatio: 1.05 },

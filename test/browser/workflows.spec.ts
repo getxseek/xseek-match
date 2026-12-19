@@ -976,13 +976,19 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.locator('.release-group summary').first().click();
   const releaseRows = page.locator('.release-row');
   await expect(releaseRows.first()).toContainText('Tracker 2');
-  await expect(releaseRows.first()).toContainText('Best pick');
+  await expect(releaseRows.first().getByRole('img', { name: 'Best pick' })).toBeVisible();
   await expect(releaseRows.first()).toContainText('Freeleech');
-  await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
-  await expect(releaseRows.nth(1)).toContainText('Seed 5 days');
+  const badge = page.locator('.yata-badge');
+  await expect(badge).toHaveCount(1);
+  await expect(releaseRows.nth(1).locator('.yata-badge')).toHaveAttribute(
+    'aria-label',
+    'Over buffer by 50.0 GiB',
+  );
+  await expect(badge.locator('path')).toHaveCount(1);
 
   const card = page.getByRole('dialog', { name: /^Your account on/ });
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await expect(card).toContainText('Seed time5 days');
   await expect(card).toContainText(/Ratio[\d.]+ → 0\.58/);
   await expect(card).toContainText('Buffer10.0 → -50.0 GiB');
   await expect(card).not.toContainText('Minimum ratio');
@@ -1003,7 +1009,6 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
   await card.getByRole('button', { name: 'More' }).click();
   await expect(card).toContainText('Minimum ratio0.4');
-  await expect(card).toContainText('Seed time5 days');
   const unfolded = (await card.boundingBox())!;
   expect(unfolded.y).toBeGreaterThanOrEqual(0);
   expect(unfolded.y + unfolded.height).toBeLessThanOrEqual(viewport.height);
@@ -1032,7 +1037,7 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(card).toHaveCount(0);
 
   // No known rank, so no goal until one is picked.
-  await expect(page.locator('.goal-badge')).toHaveCount(0);
+  await expect(page.locator('.yata-badge.is-goal')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Indexers', exact: true }).click();
   await page.getByLabel('Seed size goal for Tracker 2').selectOption('Archivist');
@@ -1040,7 +1045,21 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.getByRole('button', { name: 'Search page', exact: true }).click();
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
-  await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
+  await expect(page.locator('.yata-badge.is-goal')).toHaveAttribute(
+    'aria-label',
+    'Towards Archivist',
+  );
+  await expect(page.locator('.yata-badge.is-goal path')).toHaveCount(1);
+  // The icon opens the same card as the tracker name.
+  await page.locator('.yata-badge.is-goal').click();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Archivist needs2.00 TiB');
+  const goalCard = (await card.boundingBox())!;
+  expect(goalCard.x + goalCard.width).toBeLessThanOrEqual(viewport.width);
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  const title = releaseRows.first().locator('.original-title > span').first();
+  expect((await title.boundingBox())!.width).toBeGreaterThan(150);
   // Freeleech leaves ratio and buffer alone, so the card only has that and the goal.
   await releaseRows.first().getByRole('button', { name: 'Tracker 2' }).click();
   await expect(card).toContainText('Seed size1.00 → 1.06 TiB');
@@ -1051,8 +1070,6 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(card).not.toContainText('Ratio');
   await expect(card).not.toContainText('Buffer');
   await page.keyboard.press('Escape');
-  const title = releaseRows.first().locator('.original-title > span').first();
-  expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });
 
 test('logs open scrolled to the newest entry', async ({ page }) => {
