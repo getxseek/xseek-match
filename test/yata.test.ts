@@ -253,8 +253,8 @@ it('names the one thing worth knowing about a grab', () => {
   expect(grabNote(undefined, GIB, true)?.text).toBe('Freeleech');
   expect(grabNote(undefined, GIB, false)).toBeNull();
   expect(note({})).toBe('Ratio 1.50 → 1.15');
-  expect(note({}, {}, 60)).toBe('Over buffer by 10.0 GiB');
-  expect(note({}, { minRatio: 1 }, 60)).toBe('Below 1 minimum');
+  expect(note({}, {}, 60)).toBe('Over buffer');
+  expect(note({}, { minRatio: 1 }, 60)).toBe('Below minimum ratio');
   expect(note({}, { ratioless: true }, 60)).toBeUndefined();
   expect(note({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 })).toBe(
     undefined,
@@ -278,7 +278,7 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
   const held = account({ group: 'Power User', hitAndRuns: 1, newHitAndRuns: 1 });
   expect(grabNote(held, 30 * GIB, false, rules)).toEqual({
     tone: 'warning',
-    text: "Below Power User's 1.2 ratio",
+    text: 'Below rank ratio',
   });
   expect(grabImpact(held, 10 * GIB, false, rules)).toMatchObject({
     belowRank: undefined,
@@ -286,7 +286,7 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
   });
   expect(grabScore(row(1, { size: 30 * GIB }), account({ group: 'Power User' }), rules)).toBe(-1);
   // Over buffer is worse, and a ratio already under the rank's isn't this grab's doing.
-  expect(grabNote(held, 60 * GIB, false, rules)?.text).toBe('Over buffer by 10.0 GiB');
+  expect(grabNote(held, 60 * GIB, false, rules)?.text).toBe('Over buffer');
   expect(grabImpact({ ...held, ratio: 1.1 }, 30 * GIB, false, rules)!.belowRank).toBeUndefined();
   expect(grabNote(held, 30 * GIB, true, rules)?.text).toBe('Freeleech');
 });
@@ -309,10 +309,9 @@ it('points out grabs that move an account towards its seed size goal', () => {
 
   const working = { ...member, goal: seedGoal(member, rules) };
   expect(goalProgress(working, 60 * GIB)).toEqual({
-    text: '+60.0 GiB to Elite',
-    detail: 'Seeding 900.0 GiB of 1000.0 GiB',
+    text: 'Towards Elite',
+    detail: 'Adds 60.0 GiB seed size, 100.0 GiB to go',
   });
-  expect(goalProgress(working, 100 * GIB)?.text).toBe('Reaches Elite seed size');
   expect(goalProgress(working, 0.5 * GIB)).toBeNull();
   expect(goalProgress(member, 60 * GIB)).toBeNull();
 

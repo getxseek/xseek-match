@@ -976,13 +976,15 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.locator('.release-group summary').first().click();
   const releaseRows = page.locator('.release-row');
   await expect(releaseRows.first()).toContainText('Tracker 2');
-  await expect(releaseRows.first()).toContainText('Best pick');
+  await expect(releaseRows.first().getByRole('img', { name: 'Best pick' })).toBeVisible();
   await expect(releaseRows.first()).toContainText('Freeleech');
-  await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
-  await expect(releaseRows.nth(1)).toContainText('Seed 5 days');
+  await expect(releaseRows.nth(1)).toContainText('Over buffer');
+  // The heading already has the title.
+  await expect(releaseRows.locator('.original-title-text')).toHaveCount(0);
 
   const card = page.getByRole('dialog', { name: /^Your account on/ });
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await expect(card).toContainText('Seed time5 days');
   await expect(card).toContainText(/Ratio[\d.]+ → 0\.58/);
   await expect(card).toContainText('Buffer10.0 → -50.0 GiB');
   await expect(card).not.toContainText('Minimum ratio');
@@ -1003,7 +1005,6 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
   await card.getByRole('button', { name: 'More' }).click();
   await expect(card).toContainText('Minimum ratio0.4');
-  await expect(card).toContainText('Seed time5 days');
   const unfolded = (await card.boundingBox())!;
   expect(unfolded.y).toBeGreaterThanOrEqual(0);
   expect(unfolded.y + unfolded.height).toBeLessThanOrEqual(viewport.height);
@@ -1040,7 +1041,11 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.getByRole('button', { name: 'Search page', exact: true }).click();
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
-  await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
+  await expect(page.locator('.goal-badge')).toHaveText('Towards Archivist');
+  // The medal, badge and note all stay inside the row, on phones too.
+  const rowBox = (await releaseRows.first().boundingBox())!;
+  const noteBox = (await releaseRows.first().locator('.grab-note').boundingBox())!;
+  expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
   // Freeleech leaves ratio and buffer alone, so the card only has that and the goal.
   await releaseRows.first().getByRole('button', { name: 'Tracker 2' }).click();
   await expect(card).toContainText('Seed size1.00 → 1.06 TiB');
@@ -1051,8 +1056,6 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(card).not.toContainText('Ratio');
   await expect(card).not.toContainText('Buffer');
   await page.keyboard.press('Escape');
-  const title = releaseRows.first().locator('.original-title > span').first();
-  expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });
 
 test('logs open scrolled to the newest entry', async ({ page }) => {

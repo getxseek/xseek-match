@@ -83,11 +83,8 @@ export function goalProgress(
   const missing = goal.seedSizeGib - seeding;
   if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
   return {
-    text:
-      sizeGib >= missing
-        ? `Reaches ${goal.rank} seed size`
-        : `+${formatGib(sizeGib)} to ${goal.rank}`,
-    detail: `Seeding ${formatGib(seeding)} of ${formatGib(goal.seedSizeGib)}`,
+    text: `Towards ${goal.rank}`,
+    detail: `Adds ${formatGib(sizeGib)} seed size, ${formatGib(missing)} to go`,
   };
 }
 
@@ -101,7 +98,10 @@ export type GrabImpact = {
   overBuffer: boolean;
   /** The tracker's minimum ratio, when the grab would leave the account under it. */
   belowMinimum?: number;
-  /** The held rank, when the grab would take the ratio from meeting what it asks to under it. */
+  /**
+   * The held rank, when the grab would take the ratio from meeting what it asks to under it. Not a
+   * certain demotion: some trackers never take a rank away.
+   */
   belowRank?: TrackerRank;
   /** The same for the next rank up. */
   belowNextRank?: TrackerRank;
@@ -165,15 +165,6 @@ export function grabRisks(impact: GrabImpact | null | undefined): string[] {
 }
 
 /**
- * The held rank's ratio, when a grab goes under it. Not a certain demotion: the ratio is what it
- * takes to reach the rank, and some trackers never take one away.
- */
-export function rankNote(impact: GrabImpact | null | undefined): string | null {
-  const rank = impact?.belowRank;
-  return rank ? `Below ${rank.name}'s ${rank.minRatio} ratio` : null;
-}
-
-/**
  * Hit and runs that need attention now. Most trackers never lower the count, so a total alone
  * could be years old and long served.
  */
@@ -199,10 +190,10 @@ export function grabNote(
   if (freeleech) return { tone: 'free', text: 'Freeleech' };
   if (!account) return null;
   const impact = grabImpact(account, sizeBytes, freeleech, rules);
-  const [risk] = grabRisks(impact);
-  if (risk) return { tone: 'danger', text: risk };
-  const rank = rankNote(impact);
-  if (rank) return { tone: 'warning', text: rank };
+  // The account card has the numbers.
+  if (impact?.belowMinimum !== undefined) return { tone: 'danger', text: 'Below minimum ratio' };
+  if (impact?.overBuffer) return { tone: 'danger', text: 'Over buffer' };
+  if (impact?.belowRank) return { tone: 'warning', text: 'Below rank ratio' };
   const hitAndRuns = hitAndRunNote(account, rules);
   if (hitAndRuns) return { tone: 'warning', text: hitAndRuns };
 
@@ -230,7 +221,7 @@ export function grabScore(
   const impact = grabImpact(account, row.size, freeleech, rules);
   if (grabRisks(impact).length) score -= 3;
   else if (goalProgress(account, row.size)) score += 1;
-  if (rankNote(impact)) score -= 1;
+  if (impact?.belowRank) score -= 1;
   if (row.seeders === 0) score -= 3;
   if (hitAndRunNote(account, rules)) score -= 1;
   if (account.status === 'error') score -= 1;

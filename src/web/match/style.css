@@ -1617,7 +1617,7 @@ html {
   gap: 8px;
   min-width: 0;
 }
-.release-row .original-title > span:first-child {
+.release-row .original-title-text {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -2634,7 +2634,7 @@ html {
 }
 
 .release-row {
-  grid-template-columns: 108px minmax(0, 1fr) 146px 58px auto;
+  grid-template-columns: 140px minmax(0, 1fr) 84px 58px auto;
 }
 .result-actions {
   display: flex;
@@ -2674,7 +2674,7 @@ html {
 .release-indicators {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 12px;
   margin-left: auto;
   padding-left: 6px;
   flex-shrink: 0;
@@ -2740,34 +2740,36 @@ html {
   outline-offset: 3px;
   border-radius: 4px;
 }
-.seed-time {
-  padding-left: 21px;
-  font-size: 12px;
-  color: var(--gray-88);
-  white-space: nowrap;
-}
 .release-row .grab-note {
-  display: block;
-  white-space: normal;
-  margin-top: 4px;
   font-size: 12px;
-  line-height: 1.4;
   color: var(--gray-99);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
-  /* The badge is too wide to share a line with the title here. */
-  .release-row .original-title:has(.goal-badge) {
+  .release-row .original-title {
     flex-wrap: wrap;
   }
-  .original-title:has(.goal-badge) .release-indicators {
+  .release-row .release-indicators {
     flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
     margin-left: 0;
     padding-left: 0;
   }
-  .release-row .grab-note {
-    display: inline;
-    margin-left: 10px;
+  /* Without a title, the size and the notes fit on one line. */
+  .release-row .original-title.is-same {
+    padding-left: 72px;
+  }
+  .release-row .original-title.is-same + span {
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+    line-height: 22px;
+  }
+  .release-row .is-same .release-indicators {
+    min-height: 22px;
+    gap: 4px 12px;
   }
 }
 .release-row .grab-note.is-free,

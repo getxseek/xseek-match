@@ -47,6 +47,14 @@ type TrackerSummary = {
   rules?: TrackerRules;
 };
 
+/** Indexers differ in dots, spaces and case for the same name. */
+function plainTitle(title: string): string {
+  return title
+    .replace(/[\s._]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 type ReleaseRowItemProps = {
   row: Result;
   trackerIcon?: string;
@@ -57,6 +65,8 @@ type ReleaseRowItemProps = {
   account?: TrackerAccounts[number];
   rules?: TrackerRules;
   suggestion?: string;
+  /** The group's heading already has this title. */
+  sameTitle?: boolean;
   grabModeEnabled?: boolean;
   grabState?: GrabRowState;
   grabTargetLabel?: string;
@@ -75,6 +85,7 @@ function ReleaseRowItem({
   account,
   rules,
   suggestion,
+  sameTitle,
   grabModeEnabled,
   grabState,
   grabTargetLabel,
@@ -100,12 +111,13 @@ function ReleaseRowItem({
         rules={rules}
       />
 
-      <span className="original-title">
-        <span>{row.title}</span>
+      <span className={`original-title ${sameTitle ? 'is-same' : ''}`}>
+        {!sameTitle && <span className="original-title-text">{row.title}</span>}
         <span className="release-indicators">
           {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <BestPick reason={suggestion} />}
           {!alreadyInQui && <GoalBadge row={row} account={account} />}
+          <GrabNote row={row} account={account} rules={rules} />
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
         </span>
       </span>
@@ -120,7 +132,6 @@ function ReleaseRowItem({
       >
         {formatGigabytes(row.size)}
         {deviationPercent && <small>△ {deviationPercent}</small>}
-        <GrabNote row={row} account={account} rules={rules} />
       </span>
 
       <span>{row.seeders ?? '—'} seeds</span>
@@ -283,6 +294,7 @@ function ReleaseGroupCard({
             quiPresence={quiPresence}
             account={accounts[row.indexerId]}
             rules={rules[row.indexerId]}
+            sameTitle={!flat && plainTitle(row.title) === plainTitle(primaryRow.title)}
             suggestion={suggestion?.row === row ? suggestion.reason : undefined}
             grabModeEnabled={grabModeEnabled}
             grabState={grabStates?.[grabRowKey(row)]}

@@ -95,6 +95,8 @@ function grabDetails(
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
   const goal = goalProgress(account, row.size) ? account?.goal : undefined;
+  const seedHours = minSeedHours(rules, row.title, row.size);
+  const exempt = rules?.seedExemptRatio;
   const goalShare = goal ? (account!.seedSizeGib! / goal.seedSizeGib) * 100 : 0;
   return [
     {
@@ -159,6 +161,12 @@ function grabDetails(
       },
     },
     {
+      label: 'Seed time',
+      value: seedHours
+        ? `${formatSeedTime(seedHours)}${exempt ? ` or ${exempt.toFixed(1)} ratio` : ''}`
+        : '',
+    },
+    {
       label: 'Hit and runs',
       value:
         account && hitAndRunNote(account, rules)
@@ -182,8 +190,6 @@ function moreDetails(
   shown: Detail[],
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
-  const seedHours = minSeedHours(rules, row.title, row.size);
-  const exempt = rules?.seedExemptRatio;
   const gib = (value: number | undefined) => (value === undefined ? '' : formatGib(value));
   return [
     { label: 'Ratio', value: account?.ratio?.toFixed(2) ?? '' },
@@ -202,12 +208,6 @@ function moreDetails(
     {
       label: 'Promotion',
       value: account?.target ? `${account.target.met} of ${account.target.total} met` : '',
-    },
-    {
-      label: 'Seed time',
-      value: seedHours
-        ? `${formatSeedTime(seedHours)}${exempt ? ` or ${exempt.toFixed(1)} ratio` : ''}`
-        : '',
     },
     { label: 'Minimum ratio', value: rules?.minRatio ? String(rules.minRatio) : '' },
   ].filter(({ label, value }) => value && !shown.some((detail) => detail.label === label));
@@ -247,7 +247,7 @@ type TrackerNameProps = {
 /** Long enough to move the mouse from the name to the card. */
 const CLOSE_DELAY = 200;
 
-/** Tracker name, its seeding time, and a card with what the grab would change there. */
+/** Tracker name and a card with what the grab would change there. */
 export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -329,7 +329,6 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
   const main = account ? grab : [...grab, ...rest];
   const more = account ? rest : [];
   const problem = account && accountProblem(account);
-  const seedHours = minSeedHours(rules, row.title, row.size);
 
   return (
     <span className="result-indexer">
@@ -358,7 +357,6 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
       ) : (
         label
       )}
-      {seedHours && <span className="seed-time">Seed {formatSeedTime(seedHours)}</span>}
       {open &&
         createPortal(
           <div
@@ -418,7 +416,7 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
   );
 }
 
-/** What the grab costs, under the release size. */
+/** What the grab costs, in a few words. */
 export function GrabNote({
   row,
   account,
@@ -447,9 +445,8 @@ export function GoalBadge({ row, account }: { row: Result; account?: TrackerAcco
 
 export function BestPick({ reason }: { reason: string }) {
   return (
-    <span className="best-pick" title={reason}>
-      <Award size={13} aria-hidden="true" />
-      Best pick
+    <span className="best-pick" role="img" aria-label="Best pick" title={`Best pick: ${reason}`}>
+      <Award size={15} aria-hidden="true" />
     </span>
   );
 }
