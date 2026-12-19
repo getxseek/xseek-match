@@ -328,7 +328,7 @@ export function IndexersPanel({
                       <div className={`indexer-account ${problem ? 'is-problem' : ''}`}>
                         {problem
                           ? `Yata: ${problem}`
-                          : `${target!.remaining} of ${target!.total} promotion requirements left${suggestStar ? '. Worth a star?' : ''}`}
+                          : `${target!.met}/${target!.total} promotion requirements met`}
                       </div>
                     )}
                     {goalRanks.length > 0 && (
