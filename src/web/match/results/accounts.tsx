@@ -416,7 +416,7 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
   );
 }
 
-/** What the grab costs, in a few words. */
+/** What the grab costs, under the release size. */
 export function GrabNote({
   row,
   account,
@@ -435,10 +435,14 @@ export function GoalBadge({ row, account }: { row: Result; account?: TrackerAcco
   const progress = goalProgress(account, row.size);
   return (
     progress && (
-      <span className="goal-badge" title={progress.detail}>
-        <img src="/icons/yata.svg" width={14} height={14} alt="" />
-        {progress.text}
-      </span>
+      <img
+        className="goal-badge"
+        src="/icons/yata.svg"
+        width={16}
+        height={16}
+        alt={progress.text}
+        title={`${progress.text}: ${progress.detail}`}
+      />
     )
   );
 }

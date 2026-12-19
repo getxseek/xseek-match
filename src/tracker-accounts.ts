@@ -84,7 +84,7 @@ export function goalProgress(
   if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
   return {
     text: `Towards ${goal.rank}`,
-    detail: `Adds ${formatGib(sizeGib)} seed size, ${formatGib(missing)} to go`,
+    detail: `adds ${formatGib(sizeGib)} seed size, ${formatGib(missing)} to go`,
   };
 }
 
@@ -190,10 +190,12 @@ export function grabNote(
   if (freeleech) return { tone: 'free', text: 'Freeleech' };
   if (!account) return null;
   const impact = grabImpact(account, sizeBytes, freeleech, rules);
-  // The account card has the numbers.
-  if (impact?.belowMinimum !== undefined) return { tone: 'danger', text: 'Below minimum ratio' };
-  if (impact?.overBuffer) return { tone: 'danger', text: 'Over buffer' };
-  if (impact?.belowRank) return { tone: 'warning', text: 'Below rank ratio' };
+  const [risk] = grabRisks(impact);
+  if (risk) return { tone: 'danger', text: risk };
+  // The account card names the rank.
+  if (impact?.belowRank) {
+    return { tone: 'warning', text: `Below ${impact.belowRank.minRatio} rank ratio` };
+  }
   const hitAndRuns = hitAndRunNote(account, rules);
   if (hitAndRuns) return { tone: 'warning', text: hitAndRuns };
 

@@ -5,12 +5,11 @@ All notable changes to xseek match will be documented in this file.
 ## Unreleased
 
 ### Results
-- Rows say what a grab costs in a few words: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio, new hit and runs or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
+- Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio, new hit and runs or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
 - Hover, focus or tap a tracker name for the numbers: your ratio and buffer before and after, and the tracker's seed time. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
 - Seed times are worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
-- A Yata badge marks releases that move you towards a rank's seed size, such as **Towards Archivist**. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
+- A Yata icon marks releases that move you towards a rank's seed size; hover it for how much. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
 - A medal marks the best copy. It's the one freeleech copy, the one that helps your goal or the only one without a drawback, and copies without seeders are never picked.
-- Rows in a release group only show their title when it differs from the group's.
 
 ### Changed
 - Grab mode also asks for confirmation when a grab would take you below the tracker's minimum ratio.
