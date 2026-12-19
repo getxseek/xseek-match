@@ -21,9 +21,8 @@ import {
   GIB,
   goalNote,
   grabImpact,
-  grabNote,
+  grabMark,
   refreshedAgo,
-  type GrabNote as GrabNoteType,
   type TrackerAccount,
 } from '../../../tracker-accounts';
 import { authFetch } from '../auth/auth-client';
@@ -81,7 +80,7 @@ function formatDays(days: number): string {
 type Detail = {
   label: string;
   value: string;
-  tone?: GrabNoteType['tone'] | 'goal';
+  tone?: 'free' | 'danger' | 'warning' | 'goal';
   /** Shares of a goal, as percentages: what's there now and what the grab adds. */
   progress?: { now: number; added: number };
 };
@@ -139,7 +138,7 @@ function grabDetails(
         impact?.bufferAfterGib === undefined
           ? ''
           : formatChange(formatGib(account!.bufferGib!), formatGib(impact.bufferAfterGib)),
-      tone: impact?.overBuffer ? ('danger' as const) : undefined,
+      tone: impact?.overBuffer ? ('warning' as const) : undefined,
     },
     {
       label: 'Earned back in',
@@ -447,53 +446,44 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
 }
 
 /** What the grab costs, under the release size. */
-export function GrabNote({
-  row,
-  account,
-  rules,
-}: {
-  row: Result;
-  account?: TrackerAccount;
-  rules?: TrackerRules;
-}) {
-  const note = grabNote(account, row.size, isFreeleech(row), rules);
-  return note && <small className={`grab-note is-${note.tone}`}>{note.text}</small>;
-}
-
-/** Marks a release that moves the account towards its seed size goal, and opens the card. */
-/** One chevron when a grab adds to the goal, two when it reaches it. */
-function GoalChevrons({ double }: { double: boolean }) {
-  const height = double ? 11 : 7;
+/** One chevron for a nudge, two for a goal reached or a tracker minimum broken. */
+function MarkChevrons({ count, down }: { count: 1 | 2; down: boolean }) {
+  const height = count === 2 ? 11 : 7;
+  const paths = down
+    ? ['M1.5 2 5 5.5 8.5 2', 'M1.5 6 5 9.5 8.5 6']
+    : ['M1.5 5.5 5 2l3.5 3.5', 'M1.5 9.5 5 6l3.5 3.5'];
   return (
     <svg
-      className="goal-chevrons"
+      className="yata-chevrons"
       width={10}
       height={height}
       viewBox={`0 0 10 ${height}`}
       aria-hidden="true"
     >
-      <path d="M1.5 5.5 5 2l3.5 3.5" />
-      {double && <path d="M1.5 9.5 5 6l3.5 3.5" />}
+      {paths.slice(0, count).map((path) => (
+        <path key={path} d={path} />
+      ))}
     </svg>
   );
 }
 
-export function GoalBadge({ row, name, account, rules }: Omit<TrackerNameProps, 'icon'>) {
-  const note = goalNote(account, row.size);
+/** Marks a grab that helps a goal or costs the account something, and opens the card. */
+export function YataBadge({ row, name, account, rules }: Omit<TrackerNameProps, 'icon'>) {
+  const mark = grabMark(account, row.size, isFreeleech(row), rules);
+  if (!mark) return null;
+  const { tone, chevrons, label } = mark;
   return (
-    note && (
-      <AccountCard
-        row={row}
-        name={name}
-        account={account}
-        rules={rules}
-        className="goal-badge"
-        iconLabel={note.text}
-      >
-        <span className={note.reached ? 'yata-mark goal-reached' : 'yata-mark'} />
-        <GoalChevrons double={note.reached} />
-      </AccountCard>
-    )
+    <AccountCard
+      row={row}
+      name={name}
+      account={account}
+      rules={rules}
+      className={`yata-badge is-${tone}`}
+      iconLabel={label}
+    >
+      <span className={`yata-mark has-${chevrons}`} />
+      {chevrons > 0 && <MarkChevrons count={chevrons === 2 ? 2 : 1} down={tone !== 'goal'} />}
+    </AccountCard>
   );
 }
 

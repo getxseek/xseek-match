@@ -978,7 +978,13 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(releaseRows.first()).toContainText('Tracker 2');
   await expect(releaseRows.first().getByRole('img', { name: 'Best pick' })).toBeVisible();
   await expect(releaseRows.first()).toContainText('Freeleech');
-  await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
+  const badge = page.locator('.yata-badge');
+  await expect(badge).toHaveCount(1);
+  await expect(releaseRows.nth(1).locator('.yata-badge')).toHaveAttribute(
+    'aria-label',
+    'Over buffer by 50.0 GiB',
+  );
+  await expect(badge.locator('path')).toHaveCount(1);
 
   const card = page.getByRole('dialog', { name: /^Your account on/ });
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
@@ -1031,7 +1037,7 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(card).toHaveCount(0);
 
   // No known rank, so no goal until one is picked.
-  await expect(page.locator('.goal-badge')).toHaveCount(0);
+  await expect(page.locator('.yata-badge.is-goal')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Indexers', exact: true }).click();
   await page.getByLabel('Seed size goal for Tracker 2').selectOption('Archivist');
@@ -1039,10 +1045,13 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.getByRole('button', { name: 'Search page', exact: true }).click();
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
-  await expect(page.locator('.goal-badge')).toHaveAttribute('aria-label', 'Towards Archivist');
-  await expect(page.locator('.goal-chevrons path')).toHaveCount(1);
+  await expect(page.locator('.yata-badge.is-goal')).toHaveAttribute(
+    'aria-label',
+    'Towards Archivist',
+  );
+  await expect(page.locator('.yata-badge.is-goal path')).toHaveCount(1);
   // The icon opens the same card as the tracker name.
-  await page.locator('.goal-badge').click();
+  await page.locator('.yata-badge.is-goal').click();
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('Archivist needs2.00 TiB');
   const goalCard = (await card.boundingBox())!;

@@ -2740,35 +2740,31 @@ html {
   outline-offset: 3px;
   border-radius: 4px;
 }
-.release-row .grab-note {
+.release-row .freeleech-note {
   display: block;
   white-space: normal;
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--gray-99);
-  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
-  .release-row .grab-note {
+  .release-row .freeleech-note {
     display: inline;
     margin-left: 10px;
   }
 }
-.release-row .grab-note.is-free,
+.release-row .freeleech-note,
 .account-card .is-free,
 .best-pick {
   color: var(--positive-text);
 }
-.release-row .grab-note.is-warning,
 .account-card .is-warning {
   color: var(--warning-muted);
 }
-.release-row .grab-note.is-danger,
 .account-card .is-danger {
   color: var(--danger-text);
 }
-.goal-badge {
+.yata-badge {
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
@@ -2780,24 +2776,32 @@ html {
   color: var(--positive-text);
   cursor: pointer;
 }
-.goal-badge:hover {
+.yata-badge.is-warning {
+  color: var(--warning-muted);
+}
+.yata-badge.is-danger {
+  color: var(--danger-text);
+}
+.yata-badge:hover {
   background: var(--gray-19);
 }
-/* The gradient clears the logo's top left corner for the chevrons. */
+/* The gradients clear the logo's top left corner for the chevrons. */
 .yata-mark {
   width: 21px;
   height: 21px;
   background: var(--gray-aa);
-  mask:
-    url('/icons/yata.svg') center / contain no-repeat,
-    radial-gradient(circle at 2px 4px, transparent 5.4px, #000 5.9px);
+  mask: url('/icons/yata.svg') center / contain no-repeat;
   mask-composite: intersect;
 }
-.yata-mark.goal-reached {
+.yata-mark.has-1 {
+  mask-image:
+    url('/icons/yata.svg'), radial-gradient(circle at 2px 4px, transparent 5.4px, #000 5.9px);
+}
+.yata-mark.has-2 {
   mask-image:
     url('/icons/yata.svg'), radial-gradient(circle at 2px 5px, transparent 6.6px, #000 7.1px);
 }
-.goal-chevrons {
+.yata-chevrons {
   position: absolute;
   top: 4px;
   left: 4px;
@@ -2807,19 +2811,19 @@ html {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.goal-reached + .goal-chevrons {
+.has-2 + .yata-chevrons {
   top: 3px;
 }
 @media (pointer: coarse) {
-  .goal-badge {
+  .yata-badge {
     padding: 12px 8px 12px 12px;
     margin: -12px -8px;
   }
-  .goal-chevrons {
+  .yata-chevrons {
     top: 12px;
     left: 8px;
   }
-  .goal-reached + .goal-chevrons {
+  .has-2 + .yata-chevrons {
     top: 11px;
   }
 }

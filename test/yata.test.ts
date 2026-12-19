@@ -14,7 +14,7 @@ import {
 import {
   accountProblem,
   grabImpact,
-  grabNote,
+  grabMark,
   goalNote,
   grabScore,
   refreshedAgo,
@@ -242,22 +242,37 @@ it('suggests one row only when it clearly beats the others', () => {
   expect(suggestedGrab([row(2), row(3)], accounts)).toBeNull();
 });
 
-it('names the one thing worth knowing about a grab', () => {
-  const note = (
+it('marks the one thing worth knowing about a grab', () => {
+  const mark = (
     overrides: Partial<TrackerAccount>,
-    rules: Parameters<typeof grabNote>[3] = {},
+    rules: Parameters<typeof grabMark>[3] = {},
     gib = 30,
-  ) => grabNote(account(overrides), gib * GIB, false, rules)?.text;
+  ) => grabMark(account(overrides), gib * GIB, false, rules);
 
-  expect(grabNote(undefined, GIB, true)?.text).toBe('Freeleech');
-  expect(grabNote(undefined, GIB, false)).toBeNull();
-  expect(note({})).toBe('Ratio 1.50 → 1.15');
-  expect(note({}, {}, 60)).toBe('Over buffer by 10.0 GiB');
-  expect(note({}, { minRatio: 1 }, 60)).toBe('Below 1 minimum');
-  expect(note({}, { ratioless: true }, 60)).toBeUndefined();
-  expect(note({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 })).toBe(
-    undefined,
-  );
+  expect(grabMark(undefined, GIB, false)).toBeNull();
+  expect(grabMark(account(), 60 * GIB, true)).toBeNull();
+  expect(mark({})).toEqual({ tone: 'plain', chevrons: 0, label: 'Ratio 1.50 → 1.15' });
+  expect(mark({}, {}, 60)).toEqual({
+    tone: 'warning',
+    chevrons: 1,
+    label: 'Over buffer by 10.0 GiB',
+  });
+  expect(mark({}, { minRatio: 1 }, 60)).toEqual({
+    tone: 'danger',
+    chevrons: 2,
+    label: 'Below 1 minimum',
+  });
+  expect(mark({}, { ratioless: true }, 60)).toBeNull();
+  expect(
+    mark({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 }),
+  ).toBeNull();
+
+  // A goal beats a small ratio change, and a drawback beats a goal.
+  const goal = { seedSizeGib: 400, goal: { rank: 'Elite', seedSizeGib: 425 } };
+  expect(mark(goal, {}, 20)).toEqual({ tone: 'goal', chevrons: 1, label: 'Towards Elite' });
+  expect(mark(goal)).toEqual({ tone: 'goal', chevrons: 2, label: 'Reaches Elite seed size' });
+  expect(mark(goal, {}, 60)!.tone).toBe('warning');
+  expect(grabMark(account(goal), 60 * GIB, true)!.tone).toBe('goal');
 });
 
 it('warns when a grab goes under the ratio a rank asks for', () => {
@@ -269,9 +284,10 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
     ],
   };
   const held = account({ group: 'Power User' });
-  expect(grabNote(held, 30 * GIB, false, rules)).toEqual({
+  expect(grabMark(held, 30 * GIB, false, rules)).toEqual({
     tone: 'warning',
-    text: 'Below 1.2 rank ratio',
+    chevrons: 1,
+    label: 'Below the 1.2 ratio Power User needs',
   });
   expect(grabImpact(held, 10 * GIB, false, rules)).toMatchObject({
     belowRank: undefined,
@@ -279,9 +295,9 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
   });
   expect(grabScore(row(1, { size: 30 * GIB }), account({ group: 'Power User' }), rules)).toBe(-1);
   // Over buffer is worse, and a ratio already under the rank's isn't this grab's doing.
-  expect(grabNote(held, 60 * GIB, false, rules)?.text).toBe('Over buffer by 10.0 GiB');
+  expect(grabMark(held, 60 * GIB, false, rules)?.label).toBe('Over buffer by 10.0 GiB');
   expect(grabImpact({ ...held, ratio: 1.1 }, 30 * GIB, false, rules)!.belowRank).toBeUndefined();
-  expect(grabNote(held, 30 * GIB, true, rules)?.text).toBe('Freeleech');
+  expect(grabMark(held, 30 * GIB, true, rules)).toBeNull();
 });
 
 it('points out grabs that move an account towards its seed size goal', () => {

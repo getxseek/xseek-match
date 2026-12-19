@@ -4,6 +4,7 @@ import {
   type MatchingConfig,
   type Result,
   type ResultGroup,
+  isFreeleech,
 } from '../../../domain/matching/group';
 import { parseReleaseName } from '../../../parser/parse-release-name';
 import { quiResultKey } from '../../../qui-result';
@@ -16,7 +17,7 @@ import {
   QuickFilterInput,
   type ActiveFilterPill,
 } from '../search/search-filters';
-import { BestPick, GoalBadge, GrabNote, TrackerName, type TrackerAccounts } from './accounts';
+import { BestPick, TrackerName, YataBadge, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
   GrabButton,
@@ -106,7 +107,7 @@ function ReleaseRowItem({
           {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <BestPick reason={suggestion} />}
           {!alreadyInQui && (
-            <GoalBadge row={row} name={displayName} account={account} rules={rules} />
+            <YataBadge row={row} name={displayName} account={account} rules={rules} />
           )}
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
         </span>
@@ -122,7 +123,7 @@ function ReleaseRowItem({
       >
         {formatGigabytes(row.size)}
         {deviationPercent && <small>△ {deviationPercent}</small>}
-        <GrabNote row={row} account={account} rules={rules} />
+        {isFreeleech(row) && <small className="freeleech-note">Freeleech</small>}
       </span>
 
       <span>{row.seeders ?? '—'} seeds</span>

@@ -160,29 +160,43 @@ export function grabRisks(impact: GrabImpact | null | undefined): string[] {
   ].filter((risk): risk is string => !!risk);
 }
 
-export type GrabNote = { tone: 'free' | 'danger' | 'warning' | 'muted'; text: string };
+/** What the Yata icon on a row says about a grab. */
+export type GrabMark = {
+  tone: 'goal' | 'plain' | 'warning' | 'danger';
+  chevrons: 0 | 1 | 2;
+  label: string;
+};
 
-/** The one thing worth knowing about a grab before making it, or null when it costs little. */
-export function grabNote(
+/**
+ * The one thing worth knowing about a grab, worst first, or null when it changes little. Drawbacks
+ * point down and goals up; two chevrons mean a tracker's minimum is broken or a goal is reached.
+ */
+export function grabMark(
   account: TrackerAccount | undefined,
   sizeBytes: number,
   freeleech: boolean,
   rules?: TrackerRules,
-): GrabNote | null {
-  if (freeleech) return { tone: 'free', text: 'Freeleech' };
+): GrabMark | null {
   if (!account) return null;
   const impact = grabImpact(account, sizeBytes, freeleech, rules);
   const [risk] = grabRisks(impact);
-  if (risk) return { tone: 'danger', text: risk };
-  // The account card names the rank.
-  if (impact?.belowRank) {
-    return { tone: 'warning', text: `Below ${impact.belowRank.minRatio} rank ratio` };
+  if (risk) {
+    return impact!.belowMinimum === undefined
+      ? { tone: 'warning', chevrons: 1, label: risk }
+      : { tone: 'danger', chevrons: 2, label: risk };
   }
+  if (impact?.belowRank) {
+    const { name, minRatio } = impact.belowRank;
+    return { tone: 'warning', chevrons: 1, label: `Below the ${minRatio} ratio ${name} needs` };
+  }
+
+  const goal = goalNote(account, sizeBytes);
+  if (goal) return { tone: 'goal', chevrons: goal.reached ? 2 : 1, label: goal.text };
 
   const before = impact?.ratioBefore?.toFixed(2);
   const after = impact?.ratioAfter?.toFixed(2);
   if (before && after && before !== after && impact!.ratioAfter! < COMFORTABLE_RATIO) {
-    return { tone: 'muted', text: `Ratio ${before} → ${after}` };
+    return { tone: 'plain', chevrons: 0, label: `Ratio ${before} → ${after}` };
   }
   return null;
 }
