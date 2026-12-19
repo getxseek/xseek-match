@@ -56,7 +56,9 @@ import { ResultsView } from './results/results';
 import { useTierSettings, useTierSnapshot, useTrashRanks } from './results/trash';
 import { useTrackerAccounts } from './results/accounts';
 import {
+  buildActiveFilterPills,
   matchesSearchResultFilters,
+  parseTextFilterTokens,
   SearchFilterPopover,
   SearchLoadingSkeleton,
 } from './search/search-filters';
@@ -370,6 +372,7 @@ function App() {
   }
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [textFilter, setTextFilter] = useState('');
   const [resolutions, setResolutions] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [resultIncludes, setResultIncludes] = useState<string[]>([]);
@@ -592,8 +595,8 @@ function App() {
   );
 
   const filterSelection = useMemo(
-    () => ({ resolutions, sources, releaseTypes, resultIncludes, resultExcludes }),
-    [resolutions, sources, releaseTypes, resultIncludes, resultExcludes],
+    () => ({ resolutions, sources, releaseTypes, resultIncludes, resultExcludes, textFilter }),
+    [resolutions, sources, releaseTypes, resultIncludes, resultExcludes, textFilter],
   );
   const appliedFilters = useDeferredValue(filterSelection);
 
@@ -605,18 +608,46 @@ function App() {
   const visibleResults = useMemo(
     () =>
       parsedResults
-        .filter(({ row, parsed }) => matchesSearchResultFilters(row, parsed, appliedFilters))
+        .filter(({ row, parsed }) =>
+          matchesSearchResultFilters(row, parsed, appliedFilters, customNames),
+        )
         .map((item) => item.row)
         .filter((row) => !quiOnly || hasQuiMatch(quiPresence[quiResultKey(row)], mode === 'all')),
-    [parsedResults, appliedFilters, quiOnly, quiPresence, mode],
+    [parsedResults, appliedFilters, customNames, quiOnly, quiPresence, mode],
   );
+
+  const textFilterTokens = useMemo(() => parseTextFilterTokens(textFilter), [textFilter]);
 
   const activeFilters =
     resolutions.length +
     sources.length +
     releaseTypes.length +
     resultIncludes.length +
-    resultExcludes.length;
+    resultExcludes.length +
+    textFilterTokens.length;
+
+  const filterPills = useMemo(
+    () =>
+      buildActiveFilterPills(filterSelection, {
+        setTextFilter,
+        setResolutions,
+        setSources,
+        setReleaseTypes,
+        setResultIncludes,
+        setResultExcludes,
+      }),
+    [filterSelection],
+  );
+
+  function clearAllFilters(): void {
+    setTextFilter('');
+    setResolutions([]);
+    setSources([]);
+    setReleaseTypes([]);
+    setResultIncludes([]);
+    setResultExcludes([]);
+    setQuiOnly(false);
+  }
 
   const groups = useMemo(
     () => groupResults(visibleResults, matching, parsedByRow),
@@ -1023,6 +1054,8 @@ function App() {
                 excludedTrackerCount={availability.trackers.length - includedTrackers.length}
                 parsedResolutions={parsedResolutions}
                 sourceOptions={sourceOptions}
+                textFilter={textFilter}
+                setTextFilter={setTextFilter}
                 resolutions={resolutions}
                 setResolutions={setResolutions}
                 sources={sources}
@@ -1039,6 +1072,7 @@ function App() {
                   filterTrigger.current?.focus();
                 }}
                 onReset={() => {
+                  setTextFilter('');
                   setResolutions([]);
                   setSources([]);
                   setReleaseTypes([]);
@@ -1095,6 +1129,11 @@ function App() {
             trashRanks={trashRanks}
             lastSearch={lastSearch}
             accounts={accounts}
+            textFilter={textFilter}
+            onTextFilterChange={setTextFilter}
+            filterPills={filterPills}
+            hasActiveFilters={activeFilters > 0 || quiOnly}
+            onClearFilters={clearAllFilters}
           />
         </main>
       )}
