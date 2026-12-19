@@ -38,10 +38,11 @@ function makeConnection(overrides: Partial<ConnectionRecord> = {}): ConnectionRe
   };
 }
 
-function flipLastBase64UrlChar(segment: string): string {
-  const last = segment.at(-1)!;
-  const replacement = last === 'A' ? 'B' : 'A';
-  return segment.slice(0, -1) + replacement;
+/** Flips one bit of the decoded bytes, so the result is always canonical base64url. */
+function flipLastBit(value: string): string {
+  const bytes = Buffer.from(value, 'base64url');
+  bytes[bytes.length - 1]! ^= 1;
+  return bytes.toString('base64url');
 }
 
 it('resolves optional ENCRYPTION_KEY / ENCRYPTION_KEY_FILE and rejects malformed configurations', () => {
@@ -132,15 +133,15 @@ it('detects tampering, malformed payloads, and wrong-key decryption failures', (
   ];
 
   // Tamper with IV, tag, and ciphertext respectively
-  expect(() =>
-    cipherA.decrypt(`enc:v1:${flipLastBase64UrlChar(ivPart)}:${tagPart}:${ctPart}`),
-  ).toThrow('Failed to decrypt');
-  expect(() =>
-    cipherA.decrypt(`enc:v1:${ivPart}:${flipLastBase64UrlChar(tagPart)}:${ctPart}`),
-  ).toThrow('Failed to decrypt');
-  expect(() =>
-    cipherA.decrypt(`enc:v1:${ivPart}:${tagPart}:${flipLastBase64UrlChar(ctPart)}`),
-  ).toThrow('Failed to decrypt');
+  expect(() => cipherA.decrypt(`enc:v1:${flipLastBit(ivPart)}:${tagPart}:${ctPart}`)).toThrow(
+    'Failed to decrypt',
+  );
+  expect(() => cipherA.decrypt(`enc:v1:${ivPart}:${flipLastBit(tagPart)}:${ctPart}`)).toThrow(
+    'Failed to decrypt',
+  );
+  expect(() => cipherA.decrypt(`enc:v1:${ivPart}:${tagPart}:${flipLastBit(ctPart)}`)).toThrow(
+    'Failed to decrypt',
+  );
 
   // Wrong key fails cleanly without exposing key material
   let wrongKeyError = '';
