@@ -96,7 +96,7 @@ function ReleaseRowItem({
         row={row}
         name={displayName}
         icon={trackerIcon}
-        account={account}
+        account={alreadyInQui && account ? { ...account, goal: undefined } : account}
         rules={rules}
       />
 

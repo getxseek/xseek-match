@@ -981,11 +981,11 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
   await expect(releaseRows.nth(1)).toContainText('Seed 5 days');
 
-  const card = page.getByRole('tooltip');
+  const card = page.getByRole('dialog', { name: /^Your account on/ });
   await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
-  await expect(card).toContainText('Ratio after0.58');
-  await expect(card).toContainText('Buffer after-50.0 GiB');
-  await expect(card).toContainText('Minimum ratio0.4');
+  await expect(card).toContainText(/Ratio[\d.]+ → 0\.58/);
+  await expect(card).toContainText('Buffer10.0 → -50.0 GiB');
+  await expect(card).not.toContainText('Minimum ratio');
   const box = (await card.boundingBox())!;
   const viewport = page.viewportSize()!;
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -999,6 +999,38 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 
+  // The rest is folded, and the card stays open on the way to it.
+  await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await card.getByRole('button', { name: 'More' }).click();
+  await expect(card).toContainText('Minimum ratio0.4');
+  await expect(card).toContainText('Seed time5 days');
+  const unfolded = (await card.boundingBox())!;
+  expect(unfolded.y).toBeGreaterThanOrEqual(0);
+  expect(unfolded.y + unfolded.height).toBeLessThanOrEqual(viewport.height);
+  await card.getByRole('button', { name: 'Less' }).click();
+  await expect(card).not.toContainText('Minimum ratio');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // By keyboard: Tab goes into the card, then on to the next control.
+  const names = releaseRows.locator('.result-indexer-button');
+  await page.keyboard.press('Shift+Tab');
+  await expect(names.first()).toBeFocused();
+  await expect(card).toContainText('Tracker 2');
+  await page.keyboard.press('Tab');
+  await expect(card.getByRole('button', { name: 'More' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Ratio1.20');
+  await page.keyboard.press('Shift+Tab');
+  await expect(names.first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(names.nth(1)).toBeFocused();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Tracker 1');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
   // No known rank, so no goal until one is picked.
   await expect(page.locator('.goal-badge')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -1009,6 +1041,13 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
   await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
+  // Freeleech leaves ratio and buffer alone, so the card only has the goal.
+  await releaseRows.first().getByRole('button', { name: 'Tracker 2' }).click();
+  await expect(card).toContainText('Seed size1.00 → 1.06 TiB');
+  await expect(card).toContainText('Archivist needs2.00 TiB');
+  await expect(card).not.toContainText('Ratio');
+  await expect(card).not.toContainText('Buffer');
+  await page.keyboard.press('Escape');
   const title = releaseRows.first().locator('.original-title > span').first();
   expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });

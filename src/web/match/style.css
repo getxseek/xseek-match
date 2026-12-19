@@ -2833,7 +2833,6 @@ html {
   color: var(--gray-aa);
   font-size: 12px;
   line-height: 1.75;
-  pointer-events: none;
 }
 .account-card-title,
 .account-card-row {
@@ -2856,9 +2855,29 @@ html {
 .account-card-row > span:last-child:not([class]) {
   color: var(--foreground);
 }
-.account-card-divider {
-  margin: 8px 0;
+.account-card-more {
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--gray-28);
+}
+.account-card-note button {
+  padding: 0 6px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.account-card-note button:hover {
+  background: var(--gray-28);
+}
+@media (pointer: coarse) {
+  .account-card-note button {
+    padding: 8px 12px;
+    margin: -8px -12px -8px 0;
+  }
 }
 .account-card-note {
   display: flex;

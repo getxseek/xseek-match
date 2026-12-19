@@ -33,7 +33,7 @@ import {
   type TrackerRules,
 } from './domain/tracker-rules/tracker-rules.js';
 
-const GIB = 1024 ** 3;
+export const GIB = 1024 ** 3;
 
 /** Hostname without `www.`, a trailing dot or case, for joining Yata trackers to indexers. */
 export function trackerHost(value: string): string | null {

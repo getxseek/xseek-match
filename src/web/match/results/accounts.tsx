@@ -10,6 +10,7 @@ import {
 import {
   accountProblem,
   formatGib,
+  GIB,
   goalProgress,
   grabImpact,
   grabNote,
@@ -63,10 +64,6 @@ export function useTrackerAccounts(refreshKey: number): TrackerAccounts {
   return accounts;
 }
 
-function formatRatio(value: number | undefined): string {
-  return value === undefined ? '?' : value.toFixed(2);
-}
-
 function formatDays(days: number): string {
   if (days < 1) return 'Under a day';
   if (days > 365) return 'Over a year';
@@ -76,61 +73,34 @@ function formatDays(days: number): string {
 
 type Detail = { label: string; value: string; tone?: GrabNoteType['tone'] };
 
-function accountDetails(account: TrackerAccount, rules?: TrackerRules): Detail[] {
-  const attention = hitAndRunNote(account, rules);
-  return [
-    { label: 'Ratio', value: account.ratio === undefined ? '' : formatRatio(account.ratio) },
-    {
-      label: 'Buffer',
-      value: account.bufferGib === undefined ? '' : formatGib(account.bufferGib),
-    },
-    {
-      label: 'Seed size',
-      value: account.seedSizeGib === undefined ? '' : formatGib(account.seedSizeGib),
-    },
-    {
-      label: account.goal ? `${account.goal.rank} needs` : '',
-      value: account.goal ? formatGib(account.goal.seedSizeGib) : '',
-    },
-    { label: 'Seeding', value: account.seeding?.toLocaleString() ?? '' },
-    {
-      label: 'Hit and runs',
-      value:
-        account.hitAndRuns === undefined
-          ? ''
-          : `${account.hitAndRuns}${account.newHitAndRuns && !rules?.hitAndRunsAreCurrent ? ` (${account.newHitAndRuns} new)` : ''}`,
-      tone: attention ? ('warning' as const) : undefined,
-    },
-    {
-      label: 'Warnings',
-      value: account.warnings ? String(account.warnings) : '',
-      tone: 'warning' as const,
-    },
-    {
-      label: 'Promotion',
-      value: account.target ? `${account.target.met} of ${account.target.total} met` : '',
-    },
-  ].filter((detail) => detail.value);
+/** "920.0 → 861.9 GiB", or an empty string when the rounded value stays the same. */
+function formatChange(before: string | undefined, after: string): string {
+  if (before === undefined) return after;
+  if (before === after) return '';
+  const [amount, unit] = before.split(' ');
+  return unit && after.endsWith(` ${unit}`) ? `${amount} → ${after}` : `${before} → ${after}`;
 }
 
+/** What the grab would change on the tracker, and anything there that needs attention. */
 function grabDetails(
   row: Result,
   account: TrackerAccount | undefined,
   rules?: TrackerRules,
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
-  const seedHours = minSeedHours(rules, row.title, row.size);
-  const exempt = rules?.seedExemptRatio;
+  const goal = goalProgress(account, row.size) ? account?.goal : undefined;
   return [
     {
-      label: 'Ratio after',
-      value: impact?.ratioAfter === undefined ? '' : formatRatio(impact.ratioAfter),
+      label: 'Ratio',
+      value:
+        impact?.ratioAfter === undefined
+          ? ''
+          : formatChange(impact.ratioBefore?.toFixed(2), impact.ratioAfter.toFixed(2)),
       tone: impact?.belowMinimum === undefined ? undefined : ('danger' as const),
     },
     {
-      label: 'Buffer after',
-      value: impact?.bufferAfterGib === undefined ? '' : formatGib(impact.bufferAfterGib),
-      tone: impact?.overBuffer ? ('danger' as const) : undefined,
+      label: 'Minimum ratio',
+      value: impact?.belowMinimum === undefined ? '' : String(impact.belowMinimum),
     },
     ...[impact?.belowRank, impact?.belowNextRank].map((rank) => ({
       label: rank ? `${rank.name} needs` : '',
@@ -138,8 +108,77 @@ function grabDetails(
       tone: 'warning' as const,
     })),
     {
+      label: 'Buffer',
+      value:
+        impact?.bufferAfterGib === undefined
+          ? ''
+          : formatChange(formatGib(account!.bufferGib!), formatGib(impact.bufferAfterGib)),
+      tone: impact?.overBuffer ? ('danger' as const) : undefined,
+    },
+    {
+      label: 'Earned back in',
+      value:
+        impact?.overBuffer && impact.recoveryDays !== undefined
+          ? formatDays(impact.recoveryDays)
+          : '',
+    },
+    {
+      label: 'Seed size',
+      value: goal
+        ? formatChange(
+            formatGib(account!.seedSizeGib!),
+            formatGib(account!.seedSizeGib! + row.size / GIB),
+          )
+        : '',
+    },
+    {
+      label: goal ? `${goal.rank} needs` : '',
+      value: goal ? formatGib(goal.seedSizeGib) : '',
+    },
+    {
+      label: 'Hit and runs',
+      value:
+        account && hitAndRunNote(account, rules)
+          ? `${account.hitAndRuns}${rules?.hitAndRunsAreCurrent ? '' : ` (${account.newHitAndRuns} new)`}`
+          : '',
+      tone: 'warning' as const,
+    },
+    {
+      label: 'Warnings',
+      value: account?.warnings ? String(account.warnings) : '',
+      tone: 'warning' as const,
+    },
+  ].filter((detail) => detail.value);
+}
+
+/** The rest of the account and the tracker's rules, for the part of the card that starts folded. */
+function moreDetails(
+  row: Result,
+  account: TrackerAccount | undefined,
+  rules: TrackerRules | undefined,
+  shown: Detail[],
+): Detail[] {
+  const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
+  const seedHours = minSeedHours(rules, row.title, row.size);
+  const exempt = rules?.seedExemptRatio;
+  const gib = (value: number | undefined) => (value === undefined ? '' : formatGib(value));
+  return [
+    { label: 'Ratio', value: account?.ratio?.toFixed(2) ?? '' },
+    { label: 'Buffer', value: gib(account?.bufferGib) },
+    {
       label: 'Earned back in',
       value: impact?.recoveryDays === undefined ? '' : formatDays(impact.recoveryDays),
+    },
+    { label: 'Seed size', value: gib(account?.seedSizeGib) },
+    {
+      label: account?.goal ? `${account.goal.rank} needs` : '',
+      value: gib(account?.goal?.seedSizeGib),
+    },
+    { label: 'Seeding', value: account?.seeding?.toLocaleString() ?? '' },
+    { label: 'Hit and runs', value: account?.hitAndRuns?.toLocaleString() ?? '' },
+    {
+      label: 'Promotion',
+      value: account?.target ? `${account.target.met} of ${account.target.total} met` : '',
     },
     {
       label: 'Seed time',
@@ -148,7 +187,7 @@ function grabDetails(
         : '',
     },
     { label: 'Minimum ratio', value: rules?.minRatio ? String(rules.minRatio) : '' },
-  ].filter((detail) => detail.value);
+  ].filter(({ label, value }) => value && !shown.some((detail) => detail.label === label));
 }
 
 function DetailList({ details }: { details: Detail[] }) {
@@ -168,44 +207,76 @@ type TrackerNameProps = {
   rules?: TrackerRules;
 };
 
-/** Tracker name, its seeding time, and a card with the account's standing and the grab's effect. */
+/** Long enough to move the mouse from the name to the card. */
+const CLOSE_DELAY = 200;
+
+/** Tracker name, its seeding time, and a card with what the grab would change there. */
 export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
   const button = useRef<HTMLButtonElement>(null);
-  const card = useRef<HTMLSpanElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const above = useRef<boolean | null>(null);
+  const closing = useRef<number | undefined>(undefined);
   const id = useId();
+
+  function show(): void {
+    window.clearTimeout(closing.current);
+    setOpen(true);
+  }
+
+  function close(): void {
+    window.clearTimeout(closing.current);
+    above.current = null;
+    setOpen(false);
+    setExpanded(false);
+  }
+
+  function closeSoon(): void {
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(close, CLOSE_DELAY);
+  }
+
+  useEffect(() => () => window.clearTimeout(closing.current), []);
 
   useLayoutEffect(() => {
     if (!open || !button.current || !card.current) return;
     const anchor = button.current.getBoundingClientRect();
     const box = card.current.getBoundingClientRect();
     const below = anchor.bottom + 8;
+    // Unfolding keeps the side it opened on, so the card stays under the mouse.
+    above.current ??= below + box.height >= window.innerHeight;
+    const top = above.current ? anchor.top - box.height - 8 : below;
     setPosition({
       left: Math.max(12, Math.min(anchor.left, window.innerWidth - box.width - 12)),
-      top:
-        below + box.height < window.innerHeight ? below : Math.max(12, anchor.top - box.height - 8),
+      top: Math.max(12, Math.min(top, window.innerHeight - box.height - 12)),
     });
-  }, [open]);
+  }, [open, expanded]);
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
-    const outside = (event: PointerEvent) => {
-      if (!button.current?.contains(event.target as Node)) close();
+    const inside = (event: Event) =>
+      button.current?.contains(event.target as Node) ||
+      card.current?.contains(event.target as Node);
+    const outside = (event: Event) => {
+      if (!inside(event)) close();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key !== 'Escape') return;
+      if (card.current?.contains(document.activeElement)) button.current?.focus();
+      close();
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', outside, true);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', outside, true);
     };
   }, [open]);
 
@@ -215,24 +286,35 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
       <span>{name}</span>
     </span>
   );
-  const standing = account ? accountDetails(account, rules) : [];
   const grab = grabDetails(row, account, rules);
+  const rest = moreDetails(row, account, rules, grab);
+  // Without an account there are only a few rules, so nothing is folded.
+  const main = account ? grab : [...grab, ...rest];
+  const more = account ? rest : [];
   const problem = account && accountProblem(account);
   const seedHours = minSeedHours(rules, row.title, row.size);
 
   return (
     <span className="result-indexer">
-      {account || grab.length ? (
+      {account || main.length ? (
         <button
           ref={button}
           type="button"
           className="result-indexer-button"
-          aria-describedby={open ? id : undefined}
-          onPointerEnter={(event) => event.pointerType === 'mouse' && setOpen(true)}
-          onPointerLeave={(event) => event.pointerType === 'mouse' && setOpen(false)}
-          onFocus={(event) => event.currentTarget.matches(':focus-visible') && setOpen(true)}
-          onBlur={() => setOpen(false)}
-          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+          onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+          onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+          onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
+          onKeyDown={(event) => {
+            // The card sits at the end of the page, so Tab has to be led into it.
+            if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
+            event.preventDefault();
+            toggle.current.focus();
+          }}
+          onClick={show}
         >
           {label}
         </button>
@@ -242,21 +324,56 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
       {seedHours && <span className="seed-time">Seed {formatSeedTime(seedHours)}</span>}
       {open &&
         createPortal(
-          <span ref={card} id={id} role="tooltip" className="account-card" style={position}>
+          <div
+            ref={card}
+            id={id}
+            role="dialog"
+            aria-label={`Your account on ${name}`}
+            className="account-card"
+            style={position}
+            onPointerEnter={show}
+            onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+            // Keeps focus on the name, whose blur closes the card.
+            onMouseDown={(event) => event.preventDefault()}
+          >
             <span className="account-card-title">
               <strong>{name}</strong>
               {account?.group && <span>{account.group}</span>}
             </span>
-            <DetailList details={standing} />
-            {standing.length > 0 && grab.length > 0 && <span className="account-card-divider" />}
-            <DetailList details={grab} />
+            <DetailList details={main} />
+            {expanded && (
+              <div id={`${id}-more`} className="account-card-more">
+                <DetailList details={more} />
+              </div>
+            )}
             {account && (
               <span className="account-card-note">
                 {problem && <span className="is-warning">{problem}</span>}
-                {refreshedAgo(account.updatedAt)}
+                <span className="account-card-row">
+                  <span>{refreshedAgo(account.updatedAt)}</span>
+                  {more.length > 0 && (
+                    <button
+                      ref={toggle}
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? `${id}-more` : undefined}
+                      onClick={() => setExpanded(!expanded)}
+                      onBlur={(event) => event.relatedTarget !== button.current && close()}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Tab') return;
+                        // Back to the name: Shift+Tab stops there, Tab carries on from it.
+                        if (event.shiftKey) event.preventDefault();
+                        button.current?.focus();
+                        if (!event.shiftKey) close();
+                      }}
+                    >
+                      {expanded ? 'Less' : 'More'}
+                    </button>
+                  )}
+                </span>
               </span>
             )}
-          </span>,
+          </div>,
           document.body,
         )}
     </span>
