@@ -1,0 +1,143 @@
+/* Adjustments for light presets. Colors belong in presets.ts; this file only holds what the shared
+   roles can't express, and is scoped so dark presets never match it. */
+:root[data-scheme='light'] {
+  /* Same values as the light preset, so the first paint is right before the app applies it. */
+  --background: #f7f6f6;
+  --foreground: #1f1c1c;
+  color-scheme: light;
+  --shadow-strength: 0.2;
+
+  /* Neutral ramp from white --ink to near-black --paper. The steps are uneven: panels and popovers
+     stay white, and every step used for text keeps 4.5:1 on --background. */
+  --gray-08: var(--ink);
+  --gray-0a: var(--ink);
+  --gray-0b: var(--ink);
+  --gray-0c: var(--ink);
+  --gray-10: var(--ink);
+  --gray-11: var(--ink);
+  --gray-12: var(--ink);
+  --gray-14: var(--ink);
+  --gray-15: var(--ink);
+  --gray-16: var(--ink);
+  --gray-17: var(--ink);
+  --gray-18: color-mix(in srgb, var(--paper) 3%, var(--ink));
+  --gray-19: color-mix(in srgb, var(--paper) 9%, var(--ink));
+  --gray-1b: color-mix(in srgb, var(--paper) 5%, var(--ink));
+  --gray-20: color-mix(in srgb, var(--paper) 8%, var(--ink));
+  --gray-22: color-mix(in srgb, var(--paper) 8%, var(--ink));
+  --gray-24: color-mix(in srgb, var(--paper) 10%, var(--ink));
+  --gray-25: color-mix(in srgb, var(--paper) 12%, var(--ink));
+  --gray-26: color-mix(in srgb, var(--paper) 12%, var(--ink));
+  --gray-28: color-mix(in srgb, var(--paper) 12%, var(--ink));
+  --gray-29: color-mix(in srgb, var(--paper) 12%, var(--ink));
+  --gray-2a: color-mix(in srgb, var(--paper) 13%, var(--ink));
+  --gray-30: color-mix(in srgb, var(--paper) 16%, var(--ink));
+  --gray-33: color-mix(in srgb, var(--paper) 17%, var(--ink));
+  --gray-35: color-mix(in srgb, var(--paper) 18%, var(--ink));
+  --gray-36: color-mix(in srgb, var(--paper) 18%, var(--ink));
+  --gray-37: color-mix(in srgb, var(--paper) 18%, var(--ink));
+  --gray-38: color-mix(in srgb, var(--paper) 19%, var(--ink));
+  --gray-3a: color-mix(in srgb, var(--paper) 26%, var(--ink));
+  --gray-3b: color-mix(in srgb, var(--paper) 26%, var(--ink));
+  --gray-44: color-mix(in srgb, var(--paper) 30%, var(--ink));
+  --gray-45: color-mix(in srgb, var(--paper) 30%, var(--ink));
+  --gray-50: color-mix(in srgb, var(--paper) 34%, var(--ink));
+  --gray-55: color-mix(in srgb, var(--paper) 65%, var(--ink));
+  --gray-58: color-mix(in srgb, var(--paper) 65%, var(--ink));
+  --gray-66: color-mix(in srgb, var(--paper) 66%, var(--ink));
+  --gray-70: color-mix(in srgb, var(--paper) 67%, var(--ink));
+  --gray-72: color-mix(in srgb, var(--paper) 67%, var(--ink));
+  --gray-77: color-mix(in srgb, var(--paper) 68%, var(--ink));
+  --gray-82: color-mix(in srgb, var(--paper) 69%, var(--ink));
+  --gray-85: color-mix(in srgb, var(--paper) 70%, var(--ink));
+  --gray-88: color-mix(in srgb, var(--paper) 71%, var(--ink));
+  --gray-99: color-mix(in srgb, var(--paper) 74%, var(--ink));
+  --gray-9b: color-mix(in srgb, var(--paper) 60%, var(--ink));
+  --gray-a3: color-mix(in srgb, var(--paper) 76%, var(--ink));
+  --gray-aa: color-mix(in srgb, var(--paper) 78%, var(--ink));
+  --gray-b5: color-mix(in srgb, var(--paper) 81%, var(--ink));
+  --gray-bb: color-mix(in srgb, var(--paper) 83%, var(--ink));
+  --gray-cc: color-mix(in srgb, var(--paper) 88%, var(--ink));
+  --gray-d5: color-mix(in srgb, var(--paper) 90%, var(--ink));
+  --gray-dd: color-mix(in srgb, var(--paper) 93%, var(--ink));
+  --gray-ed: color-mix(in srgb, var(--paper) 98%, var(--ink));
+  --gray-ee: color-mix(in srgb, var(--paper) 98%, var(--ink));
+}
+
+/* Raised surfaces are white like the panels; dark themes lift them with a lighter gray. */
+:root[data-scheme='light']
+  :is(.settings-toast, .percentile-tooltip, .search-bar-wrapper .match-search) {
+  background: var(--ink);
+}
+:root[data-scheme='light'] .search-history li:hover {
+  background: var(--gray-22);
+}
+:root[data-scheme='light'] .grab-popover {
+  border: 1px solid var(--gray-30);
+}
+
+/* Glows read as smudges on white. The important beats the enrich-enter animation. */
+:root[data-scheme='light'] .search-actions .enrich-action {
+  text-shadow: none !important;
+}
+:root[data-scheme='light'] :is(.enrich-action > svg, .qui-presence-symbol) {
+  filter: none;
+}
+
+/* Artwork drawn for a dark page. */
+:root[data-scheme='light'] .result-indexer-icon img.icon-neutral-tint {
+  filter: none;
+}
+:root[data-scheme='light']
+  :is(img[src='/icons/qui.svg'], .result-indexer-icon img.icon-bright-tint) {
+  filter: brightness(0) invert(0.3);
+}
+
+/* Faded text drops below 4.5:1 on white, so fade only the icon and keep the name readable. */
+:root[data-scheme='light'] .important-result.absent {
+  opacity: 1;
+}
+:root[data-scheme='light'] .important-result.absent .result-indexer-icon {
+  opacity: 0.45;
+}
+:root[data-scheme='light'] .indexer-disabled .indexer-name {
+  opacity: 1;
+  color: var(--gray-77);
+}
+:root[data-scheme='light'] .onboarding-tracker-count > span {
+  color: var(--gray-66);
+}
+:root[data-scheme='light'] .integration-disabled .integration-identity {
+  opacity: 1;
+}
+:root[data-scheme='light'] .integration-disabled .integration-identity strong {
+  color: var(--gray-77);
+}
+:root[data-scheme='light'] .onboarding-tracker-disabled > span {
+  opacity: 1;
+  color: var(--gray-77);
+}
+:root[data-scheme='light'] .indexer-category-filters button span {
+  opacity: 1;
+}
+:root[data-scheme='light'] .match-app ::placeholder {
+  color: var(--gray-77);
+}
+
+/* The red page glow is barely visible on black but stains a light page. */
+:root[data-scheme='light'] .match-app,
+:root[data-scheme='light'] .overlap-visual {
+  background: var(--background);
+}
+:root[data-scheme='light'] .grab-popover-confirm {
+  background: color-mix(in srgb, var(--primary) 8%, var(--ink));
+}
+:root[data-scheme='light'] .grab-popover-confirm:hover {
+  background: color-mix(in srgb, var(--primary) 14%, var(--ink));
+}
+
+/* Red text on a red tint needs the deeper shade. */
+:root[data-scheme='light'] .settings-categories button[aria-current='page'],
+:root[data-scheme='light'] .bg-primary\/10 {
+  color: var(--primary-text);
+}

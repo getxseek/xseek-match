@@ -7,6 +7,7 @@ import {
 } from '../../../contracts/theme';
 import { preferences } from '../settings/common/preferences';
 import { applyTokens } from './apply';
+import { presets } from './presets';
 import { resolveTheme } from './resolve';
 
 // A visual startup cache of the last server-confirmed theme. It is deliberately stored under a
@@ -36,7 +37,7 @@ function show(theme: ThemePreference) {
   const value = serializeTheme(theme);
   if (value === shown) return;
   shown = value;
-  applyTokens(resolveTheme(theme).tokens);
+  applyTokens(resolveTheme(theme).tokens, presets[theme.preset].scheme ?? 'dark');
 }
 
 // Local-only preview (for example while dragging the accent picker); null returns to the stored value.

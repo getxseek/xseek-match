@@ -51,6 +51,8 @@ export const derivedRoles = {
   'danger-muted': 'danger-text',
   'status-partial': 'warning',
   'status-unavailable': 'danger',
+  'toggle-knob': 'paper',
+  'on-danger': 'paper',
   star: 'warning',
   'star-muted': 'warning-muted',
   'evidence-exact': 'positive',
@@ -98,11 +100,15 @@ export const actionRoles: ThemeRole[] = [
   'chart-edge-focus',
 ];
 
+export type ThemeScheme = 'dark' | 'light';
+
 type ThemePreset = {
   id: ThemePresetId;
   name: string;
   description: string;
   source: string;
+  // Light presets put a light --ink under a dark --paper; light.css adjusts what that alone can't.
+  scheme?: ThemeScheme;
   roles: Record<BaseRole, string> & Partial<Record<DerivedRole, string>>;
 };
 
@@ -157,6 +163,8 @@ export const presets: Record<ThemePresetId, ThemePreset> = {
       'danger-muted': '#e48d91',
       'status-partial': '#e5b45a',
       'status-unavailable': '#ed666d',
+      'toggle-knob': '#ffffff',
+      'on-danger': '#ffffff',
       star: '#e9b45a',
       'star-muted': '#b6a585',
       'evidence-exact': '#6bf178',
@@ -642,6 +650,70 @@ export const presets: Record<ThemePresetId, ThemePreset> = {
       'danger-strong': '#ea7c9e',
       'chart-border': '#26233a',
       'chart-border-strong': '#423f56',
+    },
+  },
+  light: {
+    id: 'light',
+    name: 'Light',
+    description: 'White panels on soft gray with a deeper rose-red action color.',
+    source: 'Original palette for xseek match; not derived from a third-party theme.',
+    scheme: 'light',
+    roles: {
+      background: '#f7f6f6',
+      foreground: '#1f1c1c',
+      card: '#ffffff',
+      'card-foreground': '#1f1c1c',
+      secondary: '#eae8e8',
+      'secondary-foreground': '#1f1c1c',
+      muted: '#f0eeee',
+      'muted-foreground': '#625d5d',
+      accent: '#eae8e8',
+      'accent-foreground': '#1f1c1c',
+      border: '#e2dfdf',
+      input: '#d0cccc',
+      ink: '#ffffff',
+      paper: '#1c1919',
+      primary: '#cd2b31',
+      'primary-foreground': '#ffffff',
+      'primary-text': '#b4232a',
+      ring: '#cd2b31',
+      danger: '#cd2b31',
+      'danger-text': '#b4232a',
+      positive: '#1a7f37',
+      'positive-text': '#18794e',
+      'positive-muted': '#3b7352',
+      warning: '#8a5a00',
+      'warning-muted': '#85601f',
+      info: '#0b6e99',
+      'chart-1': '#e0767b',
+      'chart-2': '#d64f55',
+      'chart-3': '#cd2b31',
+      'primary-strong': '#b4232a',
+      'primary-line': '#d9575c',
+      'primary-deep': '#e08a8d',
+      'search-sheen': '#f0a3a6',
+      'hold-spark': '#e5484d',
+      'danger-strong': '#b4232a',
+      'danger-muted': '#b8474c',
+      'toggle-knob': '#ffffff',
+      'on-danger': '#ffffff',
+      star: '#b07400',
+      'star-muted': '#8d7648',
+      'evidence-neutral': '#567062',
+      'coverage-shared': '#2f7a45',
+      'coverage-title': '#5d6673',
+      'include-fill': '#2f8f5b',
+      'include-line': '#4c9a70',
+      'include-text': '#1f6b43',
+      'success-line': '#2c7a4b',
+      'qui-partial': '#9a6700',
+      'qui-entry': '#18794e',
+      'indexer-icon': '#7a6a65',
+      'chart-cell-text': '#2a1214',
+      'chart-border': '#e6dede',
+      'chart-border-strong': '#d3c4c4',
+      'chart-accent': '#f08a8e',
+      'chart-edge-focus': '#8f1d23',
     },
   },
 };

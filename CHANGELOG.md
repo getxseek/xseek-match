@@ -4,7 +4,7 @@ All notable changes to xseek match will be documented in this file.
 
 ## Unreleased
 
-Adds release group tiers, text filtering, Grab mode, a metadata lookup fallback and optional encryption for saved API keys.
+Adds a light theme, release group tiers, text filtering, Grab mode, a metadata lookup fallback and optional encryption for saved API keys.
 
 ### Matching
 - **Settings → Matching → Release tiers** ranks release groups by [TRaSH Guides](https://trash-guides.info) or [Dictionarry](https://dictionarry.dev) tiers and marks each with its tier (`WEB T1`, `BD T2`, `LQ`, `Banned`). With TRaSH, movies use the Radarr formats, series the Sonarr ones, and anime the anime tiers; anime is detected from the Sonarr series type, the anime category or `[Group]` naming. With Dictionarry, pick one of its quality profiles (`1080p Quality`, `2160p Efficient` and so on); it has no anime tiers. Off by default.
@@ -18,6 +18,9 @@ Adds release group tiers, text filtering, Grab mode, a metadata lookup fallback 
 - Send a release to Prowlarr or a qui instance from its search result. Turn it on and pick the target in **Settings → Integrations**. Off by default.
 - Asks for confirmation when a grab would overdraw your Yata buffer or qui has another copy of the release. The button is disabled when that exact torrent is already in qui.
 - Grabbing to qui needs a qui API key with Torrents write permission.
+
+### Appearance
+- Added a Light theme under **Settings → Appearance**. xseek stays the default.
 
 ### Security
 - Set `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` (32-byte base64 or 64-character hex) to encrypt integration API keys in the database with AES-256-GCM. Existing keys are encrypted at the next start. Keep the key safe: without it, the saved API keys have to be entered again. Off by default; **Settings → Info** shows the current state.

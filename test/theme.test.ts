@@ -9,7 +9,7 @@ import {
 } from '../src/contracts/theme';
 import { validPreference } from '../src/contracts/preferences';
 import { actionRoles, presets, themeRoles } from '../src/web/match/theme/presets';
-import { contrast, presetTokens, resolveTheme } from '../src/web/match/theme/resolve';
+import { contrast, mix, presetTokens, resolveTheme } from '../src/web/match/theme/resolve';
 
 const theme = (value: unknown) => JSON.stringify(value);
 
@@ -101,5 +101,37 @@ describe('theme resolution', () => {
     );
     expect(custom).not.toEqual(presetTokens('xseek'));
     expect(Object.keys(presets)).toEqual([...themePresetIds]);
+  });
+  it('keeps the light first paint in sync with the light presets', () => {
+    const light = themePresetIds.filter((id) => presets[id].scheme === 'light');
+    expect(light).toEqual(['light']);
+    const init = readFileSync('src/web/public/theme-init.js', 'utf8');
+    expect(init).toContain("theme.preset === 'light'");
+    expect(init).toContain("'xseek-match-theme-snapshot'");
+    const css = readFileSync('src/web/match/theme/light.css', 'utf8');
+    for (const role of ['background', 'foreground'] as const)
+      expect(css).toContain(`--${role}: ${presetTokens('light')[role]};`);
+  });
+  it('keeps neutral text readable on light surfaces', () => {
+    const css = readFileSync('src/web/match/theme/light.css', 'utf8');
+    const { background, ink, paper } = presetTokens('light');
+    for (const step of ['55', '66', '70', '77', '82', '85', '88', '99', 'a3', 'aa', 'cc', 'ee']) {
+      const share = css.match(
+        new RegExp(`--gray-${step}: color-mix\\(in srgb, var\\(--paper\\) (\\d+)%`),
+      );
+      expect(contrast(mix(ink, paper, Number(share![1]) / 100), background)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+  it('derives readable action roles from a custom accent on the light preset', () => {
+    const { tokens, issues } = resolveTheme({ version: 1, preset: 'light', accent: '#1d4ed8' });
+    expect(issues).toEqual([]);
+    expect(contrast(tokens['primary-foreground'], tokens.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['primary-text'], tokens.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['chart-cell-text'], tokens['chart-accent'])).toBeGreaterThanOrEqual(4.5);
+    expect(
+      resolveTheme({ version: 1, preset: 'light', accent: '#ffe08a' }).issues.length,
+    ).toBeGreaterThan(0);
   });
 });
