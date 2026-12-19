@@ -180,6 +180,20 @@ export function suggestedGrab<T extends Result>(
   };
 }
 
+/** "Refreshed 12 minutes ago", from the unix seconds of an account's newest stat. */
+export function refreshedAgo(updatedAt: number, now = Date.now() / 1000): string {
+  if (!updatedAt) return 'Not refreshed yet';
+  const minutes = Math.floor((now - updatedAt) / 60);
+  if (minutes < 1) return 'Refreshed just now';
+  const [value, unit] =
+    minutes < 60
+      ? [minutes, 'minute']
+      : minutes < 48 * 60
+        ? [Math.floor(minutes / 60), 'hour']
+        : [Math.floor(minutes / (24 * 60)), 'day'];
+  return `Refreshed ${value} ${unit}${value === 1 ? '' : 's'} ago`;
+}
+
 /** Short description of a Yata refresh failure, e.g. `http_401` becomes "API returned 401". */
 export function accountProblem(account: TrackerAccount): string | null {
   if (account.status !== 'error') return null;

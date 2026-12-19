@@ -13,6 +13,7 @@ import {
   grabImpact,
   grabNote,
   hitAndRunNote,
+  refreshedAgo,
   type GrabNote as GrabNoteType,
   type TrackerAccount,
 } from '../../../tracker-accounts';
@@ -238,9 +239,7 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
             {account && (
               <span className="account-card-note">
                 {problem && <span className="is-warning">{problem}</span>}
-                {account.updatedAt
-                  ? `Yata · updated ${new Date(account.updatedAt * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
-                  : 'Yata · no stats yet'}
+                {refreshedAgo(account.updatedAt)}
               </span>
             )}
           </span>,

@@ -16,6 +16,7 @@ import {
   grabImpact,
   grabNote,
   grabScore,
+  refreshedAgo,
   suggestedGrab,
   trackerHost,
   type TrackerAccount,
@@ -289,6 +290,19 @@ it('reads upload pace and new hit and runs from Yata history', () => {
   expect(trends.get('b')).toEqual({ newHitAndRuns: 0 });
   expect(parseYataHistory({ error: 'x' }).size).toBe(0);
   expect(grabImpact(account({ uploadGibPerDay: 10 }), 60 * GIB, false)!.recoveryDays).toBe(6);
+});
+
+it('says how long ago Yata refreshed an account', () => {
+  const now = 1_800_000_000;
+  const ago = (minutes: number) => refreshedAgo(now - minutes * 60, now);
+  expect(ago(0)).toBe('Refreshed just now');
+  expect(ago(-5)).toBe('Refreshed just now');
+  expect(ago(1)).toBe('Refreshed 1 minute ago');
+  expect(ago(59)).toBe('Refreshed 59 minutes ago');
+  expect(ago(60)).toBe('Refreshed 1 hour ago');
+  expect(ago(47 * 60)).toBe('Refreshed 47 hours ago');
+  expect(ago(72 * 60)).toBe('Refreshed 3 days ago');
+  expect(refreshedAgo(0, now)).toBe('Not refreshed yet');
 });
 
 it('describes Yata refresh failures briefly', () => {
