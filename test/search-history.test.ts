@@ -41,6 +41,37 @@ it('rejects incomplete enriched history and invalid identifiers while accepting 
       selection: { key: 'bad', title: 'Show', kind: 'sonarr', id: -1, year: null, seasons: [] },
     }),
   ).toBe(false);
+  expect(
+    validHistoryEntry({
+      query: 'Breaking Bad',
+      at: 1,
+      mode: 'enriched',
+      selection: {
+        key: 'imdb:tt0903747',
+        title: 'Breaking Bad',
+        kind: 'sonarr',
+        id: 0,
+        imdb: 'tt0903747',
+        year: 2008,
+        seasons: [],
+      },
+    }),
+  ).toBe(true);
+  expect(
+    validHistoryEntry({
+      query: 'Invalid Zero',
+      at: 1,
+      mode: 'enriched',
+      selection: {
+        key: 'imdb:bad',
+        title: 'Invalid Zero',
+        kind: 'sonarr',
+        id: 0,
+        year: null,
+        seasons: [],
+      },
+    }),
+  ).toBe(false);
 });
 
 it('groups title IDs into journeys and attaches only unambiguous text variants', () => {

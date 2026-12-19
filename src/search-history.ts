@@ -9,6 +9,7 @@ type HistorySelection = {
   title: string;
   kind: 'sonarr' | 'radarr';
   id: number;
+  tmdbId?: number;
   imdb?: string;
   year: number | null;
   seasons: number[];
@@ -32,7 +33,7 @@ export function historyKey(entry: SearchHistoryEntry): string {
     entry.query.toLowerCase(),
     entry.mode || 'text',
     entry.selection?.kind,
-    entry.selection?.id,
+    entry.selection?.id === 0 ? entry.selection.key : entry.selection?.id,
     entry.selection?.numbering || 'tvdb',
   ]);
 }
@@ -66,6 +67,19 @@ export function validHistoryEntry(item: any): item is SearchHistoryEntry {
     return item.mode !== 'enriched';
   }
 
+  const validImdb =
+    selection.imdb === undefined ||
+    (typeof selection.imdb === 'string' && /^tt\d{1,12}$/.test(selection.imdb));
+  const validTmdbId =
+    selection.tmdbId === undefined ||
+    (Number.isSafeInteger(selection.tmdbId) &&
+      selection.tmdbId >= 1 &&
+      selection.tmdbId <= 2_147_483_647);
+  const validPrimaryId =
+    Number.isSafeInteger(selection.id) &&
+    ((selection.id > 0 && selection.id <= 2_147_483_647) ||
+      (selection.id === 0 && Boolean(selection.imdb || selection.tmdbId)));
+
   return (
     (item.mode === 'enriched' || item.mode === 'deep') &&
     Boolean(selection) &&
@@ -78,11 +92,9 @@ export function validHistoryEntry(item: any): item is SearchHistoryEntry {
     typeof selection.title === 'string' &&
     selection.title.length <= 200 &&
     ['sonarr', 'radarr'].includes(selection.kind) &&
-    Number.isSafeInteger(selection.id) &&
-    selection.id > 0 &&
-    selection.id <= 2_147_483_647 &&
-    (selection.imdb === undefined ||
-      (typeof selection.imdb === 'string' && /^tt\d{1,12}$/.test(selection.imdb))) &&
+    validPrimaryId &&
+    validTmdbId &&
+    validImdb &&
     (selection.year === null || Number.isInteger(selection.year)) &&
     isValidSelectionSeasonList(selection.seasons)
   );
@@ -116,9 +128,12 @@ export function splitTvSearch(query: string): { title: string; suffix: string } 
 export function searchJourneys(history: SearchHistoryEntry[]): SearchJourney[] {
   const groups = new Map<string, SearchJourney>();
 
+  const journeyKey = (selection: HistorySelection) =>
+    selection.id > 0 ? `${selection.kind}:${selection.id}` : selection.key;
+
   for (const entry of history) {
     if (!entry.selection) continue;
-    const key = `${entry.selection.kind}:${entry.selection.id}`;
+    const key = journeyKey(entry.selection);
     if (!groups.has(key)) {
       groups.set(key, { key, title: entry.selection.title, entries: [] });
     }
@@ -129,7 +144,7 @@ export function searchJourneys(history: SearchHistoryEntry[]): SearchJourney[] {
   for (const entry of history) {
     let key: string;
     if (entry.selection) {
-      key = `${entry.selection.kind}:${entry.selection.id}`;
+      key = journeyKey(entry.selection);
     } else {
       const normalizedQueryTitle = normalizeTitle(splitTvSearch(entry.query).title);
       const matchingGroups = knownTitles.filter((group) => {
@@ -158,7 +173,14 @@ export function searchJourneys(history: SearchHistoryEntry[]): SearchJourney[] {
 }
 
 export function inferTvTitle<
-  T extends { kind: string; id: number; title: string; aliases?: string[]; originalTitle?: string },
+  T extends {
+    key?: string;
+    kind: string;
+    id: number;
+    title: string;
+    aliases?: string[];
+    originalTitle?: string;
+  },
 >(matches: T[], query: string): T | null {
   const parsed = splitTvSearch(query);
   const normalizedTerm = normalizeTitle(parsed.title);
@@ -178,7 +200,12 @@ export function inferTvTitle<
         candidateNames(row).some((name) => containsWholePhraseMatch(name, normalizedTerm)),
       );
 
-  const uniqueById = new Map(matchingRows.map((row) => [row.id, row]));
+  const uniqueById = new Map(
+    matchingRows.map((row) => [
+      row.id > 0 ? `${row.kind}:${row.id}` : (row.key ?? String(row.id)),
+      row,
+    ]),
+  );
   return uniqueById.size === 1 ? [...uniqueById.values()][0]! : null;
 }
 

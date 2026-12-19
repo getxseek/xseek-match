@@ -376,7 +376,7 @@ it('retains encrypted keys across blank-key edits in Integrations service', asyn
       return 'Connected';
     },
     async () => [],
-    cipher,
+    { cipher },
   );
   try {
     const created = (await service.execute({

@@ -32,6 +32,10 @@ export type TitleMatch = {
   year: number | null;
   kind: string;
   id: number;
+  tmdbId?: number;
+  source?: string;
+  sources?: string[];
+  fallback?: boolean;
   directMatch?: boolean;
   imdb?: string;
   poster?: string;
@@ -134,6 +138,7 @@ const SuggestionRow = memo(function SuggestionRow({
   onActive: (index: number) => void;
 }) {
   const secondaryTitle = row.originalTitle || row.matchedAlias || row.aliases?.[0];
+  const fallbackSource = row.fallback ? row.source || row.sources?.[0] || 'Fallback' : undefined;
 
   return (
     <div
@@ -153,7 +158,13 @@ const SuggestionRow = memo(function SuggestionRow({
         {secondaryTitle && (
           <small
             className="search-title-original"
-            title={row.originalTitle ? 'Original title' : 'Alternate title from Sonarr'}
+            title={
+              row.originalTitle
+                ? 'Original title'
+                : row.fallback
+                  ? 'Alternate title'
+                  : 'Alternate title from Sonarr'
+            }
           >
             {secondaryTitle}
           </small>
@@ -162,6 +173,11 @@ const SuggestionRow = memo(function SuggestionRow({
       <small className="search-title-meta">
         {row.kind === 'sonarr' ? 'TV' : 'Movie'}
         {row.year ? ` · ${row.year}` : ''}
+        {fallbackSource && (
+          <span className="search-title-source" title={`Fallback metadata from ${fallbackSource}`}>
+            {fallbackSource}
+          </span>
+        )}
       </small>
       <ArrowRight className="search-title-pick" size={14} aria-hidden="true" />
     </div>
@@ -437,9 +453,10 @@ export function SearchBar({
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(-1);
   const [capabilities, setCapabilities] = useState<IntegrationCapability[]>([]);
+  const [externalLookupEnabled, setExternalLookupEnabled] = useState(false);
 
-  const canTV = capabilities.includes('tv-title-lookup');
-  const canMovie = capabilities.includes('movie-title-lookup');
+  const canTV = capabilities.includes('tv-title-lookup') || externalLookupEnabled;
+  const canMovie = capabilities.includes('movie-title-lookup') || externalLookupEnabled;
   const canLookup = canTV || canMovie;
 
   useEffect(() => {
@@ -449,7 +466,10 @@ export function SearchBar({
         const response = await authFetch('/api/match/integrations');
         if (!response.ok) return;
         const data = await response.json();
-        if (isMounted) setCapabilities(data.capabilities || []);
+        if (isMounted) {
+          setCapabilities(data.capabilities || []);
+          setExternalLookupEnabled(Boolean(data.externalLookup?.enabled));
+        }
       } catch {}
     }
     void refreshCapabilities();
@@ -465,7 +485,7 @@ export function SearchBar({
 
   useEffect(() => {
     setXem(null);
-    if (selected?.kind !== 'sonarr') return;
+    if (selected?.kind !== 'sonarr' || selected.id <= 0) return;
 
     const id = selected.id;
     const controller = new AbortController();
@@ -578,7 +598,7 @@ export function SearchBar({
       return;
     }
 
-    const lookupScope = JSON.stringify([canTV, canMovie]);
+    const lookupScope = JSON.stringify([canTV, canMovie, externalLookupEnabled]);
     const saved = lookupCache.current.get(term, lookupScope);
     if (saved) {
       setAllMatches(saved);
@@ -639,7 +659,18 @@ export function SearchBar({
       clearTimeout(debounceTimer);
       clearTimeout(retryTimer);
     };
-  }, [term, focused, busy, selectionValid, dismissed, canTV, canMovie, canLookup, lookupRevision]);
+  }, [
+    term,
+    focused,
+    busy,
+    selectionValid,
+    dismissed,
+    canTV,
+    canMovie,
+    canLookup,
+    externalLookupEnabled,
+    lookupRevision,
+  ]);
 
   useEffect(() => {
     function handleOutsidePointer(event: PointerEvent) {
@@ -907,7 +938,11 @@ export function SearchBar({
               ) : lookupError ? (
                 'Title suggestions unavailable. You can still search.'
               ) : matches.length ? (
-                'Titles'
+                matches.some((row) => row.fallback) ? (
+                  'Titles · Fallback'
+                ) : (
+                  'Titles'
+                )
               ) : (
                 'No matching titles'
               )}

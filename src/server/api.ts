@@ -78,7 +78,7 @@ export function installApi(
     undefined,
     () =>
       prowlarrUrl && env.PROWLARR_API_KEY ? prowlarrService.getIndexers() : Promise.resolve([]),
-    cipher,
+    { env, preferences, upstream, cipher },
   );
 
   const startedAt = Date.now();

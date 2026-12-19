@@ -12,22 +12,33 @@ export function prowlarrQuery(params: URLSearchParams, queryText: string) {
     return { type: 'search', query: queryText };
   }
 
+  const imdb = params.get('imdb');
+  if (imdb && !/^tt\d{1,12}$/.test(imdb)) {
+    throw new Error('Invalid IMDb identifier.');
+  }
+
+  const rawTmdb = params.get('tmdb');
+  const tmdb = rawTmdb ? Number(rawTmdb) : 0;
+  if (
+    rawTmdb &&
+    (!/^\d+$/.test(rawTmdb) || !Number.isSafeInteger(tmdb) || tmdb < 1 || tmdb > 2_147_483_647)
+  ) {
+    throw new Error('Invalid TMDB identifier.');
+  }
+
   const id = Number(rawId);
-  const isValidSelection =
-    ['sonarr', 'radarr'].includes(kind || '') &&
+  const hasPrimaryId =
     Boolean(rawId) &&
     /^\d+$/.test(rawId!) &&
     Number.isSafeInteger(id) &&
     id >= 1 &&
     id <= 2_147_483_647;
+  const hasFallbackId = rawId === '0' && (Boolean(imdb) || Boolean(rawTmdb));
+  const isValidSelection =
+    ['sonarr', 'radarr'].includes(kind || '') && (hasPrimaryId || hasFallbackId);
 
   if (!isValidSelection) {
     throw new Error('Invalid selected title.');
-  }
-
-  const imdb = params.get('imdb');
-  if (imdb && !/^tt\d{1,12}$/.test(imdb)) {
-    throw new Error('Invalid IMDb identifier.');
   }
 
   const seasonEpisodeSuffix =
@@ -44,7 +55,8 @@ export function prowlarrQuery(params: URLSearchParams, queryText: string) {
   // Keep a title fallback for indexer adapters that cannot search the supplied IDs.
   const idTokenKey = kind === 'sonarr' ? 'tvdbid' : 'tmdbid';
   const tokens = [
-    `{${idTokenKey}:${id}}`,
+    ...(hasPrimaryId ? [`{${idTokenKey}:${id}}`] : []),
+    ...(rawTmdb && !(kind === 'radarr' && hasPrimaryId && tmdb === id) ? [`{tmdbid:${tmdb}}`] : []),
     ...(imdb ? [`{imdbid:${imdb}}`] : []),
     ...(seasonEpisodeSuffix
       ? [

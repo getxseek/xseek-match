@@ -1,3 +1,4 @@
+import { externalLookupKey, isExternalLookupEnvEnabled } from '../../contracts/preferences.js';
 import {
   isSameOriginRequest,
   readJsonObjectBody,
@@ -5,7 +6,11 @@ import {
   setJsonNoStoreHeaders,
 } from '../lib/http-utils.js';
 import type { SearchCacheState } from '../services/search-cache-state.js';
-import { PreferenceConflict, type IPreferencesStore } from '../storage/preferences-store.js';
+import {
+  PreferenceConflict,
+  type IPreferencesStore,
+  type PreferencesSnapshot,
+} from '../storage/preferences-store.js';
 import type { Router } from './router.js';
 
 export interface PreferencesRouteOptions {
@@ -14,11 +19,22 @@ export interface PreferencesRouteOptions {
   searchCache: SearchCacheState;
 }
 
+function applyPreferenceEnvOverrides(
+  snapshot: PreferencesSnapshot,
+  env: Record<string, string | undefined>,
+): PreferencesSnapshot {
+  if (isExternalLookupEnvEnabled(env)) return snapshot;
+  return {
+    ...snapshot,
+    values: { ...snapshot.values, [externalLookupKey]: 'false' },
+  };
+}
+
 export function registerPreferencesRoute(router: Router, options: PreferencesRouteOptions): void {
   router.use('/api/match/preferences', async (req, res) => {
     setJsonNoStoreHeaders(res);
     if (req.method === 'GET') {
-      sendJson(res, 200, options.preferences.snapshot());
+      sendJson(res, 200, applyPreferenceEnvOverrides(options.preferences.snapshot(), options.env));
       return;
     }
     if (req.method !== 'PUT' && req.method !== 'POST') {
@@ -38,8 +54,13 @@ export function registerPreferencesRoute(router: Router, options: PreferencesRou
         throw new Error('Invalid preference payload.');
       }
 
+      const incoming = { ...(input.values as Record<string, string>) };
+      if (!isExternalLookupEnvEnabled(options.env) && externalLookupKey in incoming) {
+        incoming[externalLookupKey] = 'false';
+      }
+
       const snapshot = options.preferences.save(
-        input.values as Record<string, string>,
+        incoming,
         req.method === 'POST',
         input.expected as Record<string, number> | undefined,
       );
@@ -51,7 +72,7 @@ export function registerPreferencesRoute(router: Router, options: PreferencesRou
         } catch {}
       }
 
-      sendJson(res, 200, snapshot);
+      sendJson(res, 200, applyPreferenceEnvOverrides(snapshot, options.env));
     } catch (error) {
       const isConflict = error instanceof PreferenceConflict;
       sendJson(res, isConflict ? 409 : 400, {

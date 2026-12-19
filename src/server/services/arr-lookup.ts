@@ -14,8 +14,10 @@ export type ArrLookupResult = {
   imdb: string | undefined;
   poster: string | undefined;
   seasons: number[];
-  /** Sonarr series type `anime`, or a Japanese animated film in Radarr. */
-  anime: boolean;
+  tmdbId?: number;
+  fallback?: boolean;
+  /** Sonarr series type `anime`, or a Japanese animated film in Radarr. Unset for external results. */
+  anime?: boolean;
 };
 
 type ArrConnection = Pick<Connection, 'kind' | 'baseUrl' | 'apiKey' | 'name'>;

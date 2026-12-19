@@ -4,6 +4,22 @@ import { parseThemePreference, themeKey } from './theme.js';
 export const SEARCH_TTL_MINUTES_MIN = 15;
 export const SEARCH_TTL_MINUTES_DEFAULT = 60;
 export const SEARCH_TTL_MINUTES_MAX = 525_600;
+export const externalLookupKey = 'xseek-match-external-lookup';
+
+export function isExternalLookupEnvEnabled(
+  env: Record<string, string | undefined> | string | undefined,
+): boolean {
+  const raw = typeof env === 'string' || env === undefined ? env : env.EXTERNAL_LOOKUP_ENABLED;
+  return raw?.trim().toLowerCase() !== 'false';
+}
+
+export function isExternalLookupEnabled(
+  preferenceValue: string | null | undefined,
+  env: Record<string, string | undefined> | string | undefined,
+): boolean {
+  return isExternalLookupEnvEnabled(env) && preferenceValue !== 'false';
+}
+
 export const grabModeKey = 'xseek-match-grab-mode';
 export const grabModeDefault = 'false';
 export const grabTargetKey = 'xseek-match-grab-target';
@@ -58,6 +74,7 @@ export function grabModeEnabled(values: Record<string, string | undefined>): boo
 export const preferenceKeys = [
   'xseek-match-recent-hidden',
   'xseek-match-strict-arr',
+  externalLookupKey,
   'xseek-match-tiers',
   'xseek-match-matching',
   'xseek-match-excluded-trackers',
@@ -92,7 +109,7 @@ export function validatePreferences(values: Record<string, string>) {
         ([id, name]) => /^\d+$/.test(id) && typeof name === 'string' && name.length <= 60,
       );
     let valid = true;
-    if (key === 'xseek-match-strict-arr' || key === grabModeKey)
+    if (['xseek-match-strict-arr', externalLookupKey, grabModeKey].includes(key))
       valid = typeof parsed === 'boolean';
     if (key === grabTargetKey) valid = parseGrabTargetPreference(value) !== null;
     if (key === 'xseek-match-tiers')
