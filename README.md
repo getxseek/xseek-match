@@ -151,10 +151,10 @@ Add Sonarr, Radarr, qui and Yata under **Settings → Integrations**. You can ad
 | Service | What xseek match uses it for |
 | --- | --- |
 | Sonarr / Radarr | Title suggestions, posters and aliases for *Enrich* |
-| qui | Marking results you already have in your torrent client |
+| qui | Marking results you already have in your torrent client, and receiving grabs if you turn on Grab mode |
 | Yata | Your ratio, buffer, hit and runs and promotion progress on each tracker |
 
-These are read-only calls. API keys stay on the server and are never sent back to the browser. They're stored unencrypted in the database, so treat the data volume and its backups like credentials.
+These calls are read-only, except that Grab mode (off by default) can add torrents to qui. API keys stay on the server and are never sent back to the browser. They're stored unencrypted unless you set `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` (see [`.env.example`](.env.example)), so without one, treat the data volume and its backups like credentials.
 
 ## Accounts and passwords
 
