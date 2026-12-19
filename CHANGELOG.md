@@ -2,7 +2,7 @@
 
 All notable changes to xseek match will be documented in this file.
 
-## Unreleased
+## 0.5.0 - 2026-12-19
 
 Reworks the Yata integration: results show what a grab does to your account on each tracker, and which ones move you towards a rank.
 
