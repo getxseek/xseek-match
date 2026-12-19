@@ -2,7 +2,7 @@
 
 All notable changes to xseek match will be documented in this file.
 
-## Unreleased
+## 0.4.0 - 2026-12-19
 
 Adds a light theme, release group tiers, text filtering, Grab mode, a metadata lookup fallback and optional encryption for saved API keys.
 
