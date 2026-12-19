@@ -71,6 +71,9 @@ export function grabModeEnabled(values: Record<string, string | undefined>): boo
   return values[grabModeKey] === 'true';
 }
 
+/** The rank to build seed size for, by indexer id. */
+export const goalsKey = 'xseek-match-goals';
+
 export const preferenceKeys = [
   'xseek-match-recent-hidden',
   'xseek-match-strict-arr',
@@ -81,6 +84,7 @@ export const preferenceKeys = [
   'xseek-match-important',
   'xseek-match-shortnames',
   'xseek-match-customnames',
+  goalsKey,
   'xseek-match-history',
   'xseek-match-page',
   'xseek-match-category',
@@ -136,7 +140,7 @@ export function validatePreferences(values: Record<string, string>) {
       ].includes(parsed);
     if (key === 'xseek-match-excluded-trackers' || key === 'xseek-match-important')
       valid = ids(parsed);
-    if (key === 'xseek-match-customnames' || key === 'xseek-match-shortnames')
+    if (['xseek-match-customnames', 'xseek-match-shortnames', goalsKey].includes(key))
       valid = record(parsed);
     if (key === 'xseek-match-matching')
       valid =

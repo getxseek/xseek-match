@@ -15,7 +15,8 @@ import {
 import { useRef, useState } from 'react';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { SwitchButton } from '../../../components/ui/switch-button';
-import { accountProblem } from '../../../../tracker-accounts';
+import type { TrackerRules } from '../../../../domain/tracker-rules/tracker-rules';
+import { accountProblem, formatGib, NO_GOAL } from '../../../../tracker-accounts';
 import type { TrackerAccounts } from '../../results/accounts';
 import { IndexerIcon } from '../../results/result-presenters';
 
@@ -25,6 +26,7 @@ export type TrackerInfo = {
   available: boolean;
   icon?: string;
   categories?: string[];
+  rules?: TrackerRules;
 };
 
 export type TrackerAvailability = {
@@ -142,6 +144,8 @@ type IndexersPanelProps = {
   onToggleImportant: (id: number) => void;
   onToggleTracker: (id: number) => void;
   accounts: TrackerAccounts;
+  goals: Record<string, string>;
+  onChooseGoal: (id: number, rank: string) => void;
 };
 
 export function IndexersPanel({
@@ -156,6 +160,8 @@ export function IndexersPanel({
   onToggleImportant,
   onToggleTracker,
   accounts,
+  goals,
+  onChooseGoal,
 }: IndexersPanelProps) {
   const [indexerFilter, setIndexerFilter] = useState('');
   const [includedCategories, setIncludedCategories] = useState<string[]>([]);
@@ -296,6 +302,10 @@ export function IndexersPanel({
               const account = accounts[tracker.id];
               const problem = account && accountProblem(account);
               const target = account?.target;
+              const goalRanks =
+                account?.seedSizeGib === undefined
+                  ? []
+                  : (tracker.rules?.ranks ?? []).filter((rank) => rank.minSeedSizeGib);
               const suggestStar = !isImportant && !!target && target.remaining > 0;
               const categoryList = tracker.categories?.length ? tracker.categories : ['Unknown'];
 
@@ -318,7 +328,25 @@ export function IndexersPanel({
                       <div className={`indexer-account ${problem ? 'is-problem' : ''}`}>
                         {problem
                           ? `Yata: ${problem}`
-                          : `${target!.remaining} of ${target!.total} promotion requirements left${suggestStar ? '. Worth a star?' : ''}`}
+                          : `${target!.met}/${target!.total} promotion requirements met`}
+                      </div>
+                    )}
+                    {goalRanks.length > 0 && (
+                      <div className="indexer-goal">
+                        <span>Seed size goal</span>
+                        <select
+                          aria-label={`Seed size goal for ${tracker.name}`}
+                          value={goals[tracker.id] ?? ''}
+                          onChange={(event) => onChooseGoal(tracker.id, event.target.value)}
+                        >
+                          <option value="">Next rank</option>
+                          {goalRanks.map((rank) => (
+                            <option key={rank.name} value={rank.name}>
+                              {rank.name} · {formatGib(rank.minSeedSizeGib!)}
+                            </option>
+                          ))}
+                          <option value={NO_GOAL}>None</option>
+                        </select>
                       </div>
                     )}
                   </div>

@@ -1,3 +1,4 @@
+import { rulesForSite } from '../../domain/tracker-rules/lookup.js';
 import { serveIndexerFavicon } from '../services/favicon-service.js';
 import { sendJson, setJsonNoStoreHeaders } from '../lib/http-utils.js';
 import { INDEXER_CACHE_TTL_MS, type ProwlarrService } from '../services/prowlarr-service.js';
@@ -36,6 +37,7 @@ export function registerIndexersRoutes(router: Router, options: IndexersRouteOpt
         cachedAt: options.prowlarrService.cachedAt,
         trackers: trackers.map(({ origin, ...tracker }) => ({
           ...tracker,
+          rules: rulesForSite(origin),
           icon: `/api/match/favicon?id=${tracker.id}`,
         })),
       });

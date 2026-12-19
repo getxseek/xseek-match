@@ -18,7 +18,7 @@ The logos are trademarks of their projects. They appear only to label connection
 | qui | [qui](https://github.com/autobrr/qui) by autobrr | GPL-2.0-or-later |
 | Yata | [Yata](https://github.com/Yata-Dash/Yata-Dash) | GPL-3.0 |
 
-xseek match calls these services over their HTTP APIs and contains none of their code.
+xseek match calls these services over their HTTP APIs. It contains none of their code, apart from the Yata seed time calculation listed under [Bundled data](#bundled-data).
 
 ## Data fetched at runtime
 
@@ -32,6 +32,7 @@ xseek match doesn't bundle this data. It downloads it while running.
 
 - **TRaSH tiers** (`src/domain/trash/formats.generated.ts`) are release-group custom formats from [TRaSH Guides](https://github.com/TRaSH-Guides/Guides), licensed under MIT, Copyright (c) 2021 TRaSH. `scripts/update-trash-formats.mjs` regenerates the file; it records the source commit.
 - **Dictionarry tiers** (`src/domain/trash/dictionarry.generated.ts`, `dictionarry-profiles.generated.ts`) are release-group custom formats and profile scores from the [Dictionarry database](https://github.com/Dictionarry-Hub/database), licensed under MIT by the Dictionarry Team. `scripts/update-dictionarry-formats.mjs` regenerates the files; it records the source commit.
+- **Tracker rules** (`src/domain/tracker-rules/rules.generated.ts`) are the minimum ratio, seed time and hit and run rules and the ranks' ratios and seed sizes from the [Yata](https://github.com/Yata-Dash/Yata-Dash) tracker definitions, licensed under GPL-3.0. `minSeedHours` in `tracker-rules.ts` is a port of Yata's `MinSeedTime`. `scripts/update-tracker-rules.mjs` regenerates the data; it records the source commit.
 
 ## Origins of the code
 

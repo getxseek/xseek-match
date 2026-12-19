@@ -914,8 +914,8 @@ test('qui presence is reused for a minute when re-running a search', async ({ pa
   expect(presenceCalls).toBe(1);
 });
 
-test('Yata accounts show standing, warn over buffer and suggest a grab', async ({ page }) => {
-  await fixture(page);
+test('rows show what a grab costs, the seed time and the account card', async ({ page }) => {
+  const state = await fixture(page);
   const gib = 1024 ** 3;
   await page.route('**/api/match/search**', (route) =>
     route.fulfill({
@@ -929,9 +929,29 @@ test('Yata accounts show standing, warn over buffer and suggest a grab', async (
       },
     }),
   );
+  await page.route('**/api/match/indexers*', (route) =>
+    route.fulfill({
+      json: {
+        message: '2 available',
+        trackers: [1, 2].map((id) => ({
+          id,
+          name: 'Tracker ' + id,
+          available: true,
+          categories: ['TV'],
+          rules:
+            id === 1
+              ? { minRatio: 0.4, minSeedDays: 5 }
+              : { ranks: [{ name: 'User' }, { name: 'Archivist', minSeedSizeGib: 2048 }] },
+        })),
+      },
+    }),
+  );
+  await page.reload();
   await page.route('**/api/match/integrations', async (route) => {
     if (route.request().method() === 'GET')
-      return route.fulfill({ json: { connections: [], capabilities: ['tracker-accounts'] } });
+      return route.fulfill({
+        json: { connections: [], capabilities: ['tv-title-lookup', 'tracker-accounts'] },
+      });
     if (route.request().postDataJSON().action !== 'accounts') return route.fallback();
     const account = (indexerId: number, bufferGib: number) => ({
       indexerId,
@@ -942,6 +962,7 @@ test('Yata accounts show standing, warn over buffer and suggest a grab', async (
       uploadedGib: 60 + bufferGib,
       downloadedGib: 60,
       bufferGib,
+      seedSizeGib: 1024,
       updatedAt: 1783958100,
     });
     return route.fulfill({
@@ -955,11 +976,83 @@ test('Yata accounts show standing, warn over buffer and suggest a grab', async (
   await page.locator('.release-group summary').first().click();
   const releaseRows = page.locator('.release-row');
   await expect(releaseRows.first()).toContainText('Tracker 2');
-  await expect(releaseRows.first().locator('.grab-suggestion')).toBeVisible();
-  await expect(releaseRows.nth(1).locator('.account-line')).toHaveText('1.20 · 10.0 GiB');
-  await expect(
-    releaseRows.nth(1).getByRole('img', { name: /Over buffer by 50\.0 GiB/ }),
-  ).toBeVisible();
+  await expect(releaseRows.first()).toContainText('Best pick');
+  await expect(releaseRows.first()).toContainText('Freeleech');
+  await expect(releaseRows.nth(1)).toContainText('Over buffer by 50.0 GiB');
+  await expect(releaseRows.nth(1)).toContainText('Seed 5 days');
+
+  const card = page.getByRole('dialog', { name: /^Your account on/ });
+  await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await expect(card).toContainText(/Ratio[\d.]+ → 0\.58/);
+  await expect(card).toContainText('Buffer10.0 → -50.0 GiB');
+  await expect(card).not.toContainText('Minimum ratio');
+  const box = (await card.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  const scan = await new AxeBuilder({ page })
+    .include('.release-group')
+    .include('.account-card')
+    .analyze();
+  expect(scan.violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // The rest is folded, and the card stays open on the way to it.
+  await releaseRows.nth(1).getByRole('button', { name: 'Tracker 1' }).click();
+  await card.getByRole('button', { name: 'More' }).click();
+  await expect(card).toContainText('Minimum ratio0.4');
+  await expect(card).toContainText('Seed time5 days');
+  const unfolded = (await card.boundingBox())!;
+  expect(unfolded.y).toBeGreaterThanOrEqual(0);
+  expect(unfolded.y + unfolded.height).toBeLessThanOrEqual(viewport.height);
+  await card.getByRole('button', { name: 'Less' }).click();
+  await expect(card).not.toContainText('Minimum ratio');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // By keyboard: Tab goes into the card, then on to the next control.
+  const names = releaseRows.locator('.result-indexer-button');
+  await page.keyboard.press('Shift+Tab');
+  await expect(names.first()).toBeFocused();
+  await expect(card).toContainText('Tracker 2');
+  await page.keyboard.press('Tab');
+  await expect(card.getByRole('button', { name: 'More' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Ratio1.20');
+  await page.keyboard.press('Shift+Tab');
+  await expect(names.first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(names.nth(1)).toBeFocused();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Tracker 1');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // No known rank, so no goal until one is picked.
+  await expect(page.locator('.goal-badge')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Indexers', exact: true }).click();
+  await page.getByLabel('Seed size goal for Tracker 2').selectOption('Archivist');
+  await expect.poll(() => state.values['xseek-match-goals']).toBe('{"2":"Archivist"}');
+  await page.getByRole('button', { name: 'Search page', exact: true }).click();
+  if (!(await releaseRows.first().isVisible()))
+    await page.locator('.release-group summary').first().click();
+  await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
+  // Freeleech leaves ratio and buffer alone, so the card only has that and the goal.
+  await releaseRows.first().getByRole('button', { name: 'Tracker 2' }).click();
+  await expect(card).toContainText('Seed size1.00 → 1.06 TiB');
+  await expect(card).toContainText('Archivist needs2.00 TiB');
+  await expect(card).toContainText('FreeleechNo ratio cost');
+  const goalScan = await new AxeBuilder({ page }).include('.account-card').analyze();
+  expect(goalScan.violations).toEqual([]);
+  await expect(card).not.toContainText('Ratio');
+  await expect(card).not.toContainText('Buffer');
+  await page.keyboard.press('Escape');
+  const title = releaseRows.first().locator('.original-title > span').first();
+  expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });
 
 test('logs open scrolled to the newest entry', async ({ page }) => {

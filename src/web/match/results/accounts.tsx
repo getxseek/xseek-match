@@ -1,8 +1,26 @@
-import { Award, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Award, ChevronDown } from 'lucide-react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isFreeleech, type Result } from '../../../domain/matching/group';
-import { accountProblem, grabImpact, type TrackerAccount } from '../../../tracker-accounts';
+import {
+  formatSeedTime,
+  minSeedHours,
+  type TrackerRules,
+} from '../../../domain/tracker-rules/tracker-rules';
+import {
+  accountProblem,
+  formatGib,
+  GIB,
+  goalProgress,
+  grabImpact,
+  grabNote,
+  hitAndRunNote,
+  refreshedAgo,
+  type GrabNote as GrabNoteType,
+  type TrackerAccount,
+} from '../../../tracker-accounts';
 import { authFetch } from '../auth/auth-client';
+import { IndexerIcon } from './result-presenters';
 
 export type TrackerAccounts = Record<number, TrackerAccount>;
 
@@ -46,75 +64,392 @@ export function useTrackerAccounts(refreshKey: number): TrackerAccounts {
   return accounts;
 }
 
-export function formatGib(value: number): string {
-  const sign = value < 0 ? '-' : '';
-  const size = Math.abs(value);
-  return size >= 1024 ? `${sign}${(size / 1024).toFixed(2)} TiB` : `${sign}${size.toFixed(1)} GiB`;
+function formatDays(days: number): string {
+  if (days < 1) return 'Under a day';
+  if (days > 365) return 'Over a year';
+  const whole = Math.round(days);
+  return `About ${whole} day${whole === 1 ? '' : 's'}`;
 }
 
-function formatRatio(value: number | undefined): string {
-  return value === undefined ? '?' : value.toFixed(2);
+type Detail = {
+  label: string;
+  value: string;
+  tone?: GrabNoteType['tone'] | 'goal';
+  /** Shares of a goal, as percentages: what's there now and what the grab adds. */
+  progress?: { now: number; added: number };
+};
+
+/** "920.0 → 861.9 GiB", or an empty string when the rounded value stays the same. */
+function formatChange(before: string | undefined, after: string): string {
+  if (before === undefined) return after;
+  if (before === after) return '';
+  const [amount, unit] = before.split(' ');
+  return unit && after.endsWith(` ${unit}`) ? `${amount} → ${after}` : `${before} → ${after}`;
 }
 
-function updatedNote(account: TrackerAccount): string {
-  return account.updatedAt
-    ? `Yata · updated ${new Date(account.updatedAt * 1000).toLocaleString()}`
-    : 'Yata · no stats yet';
+/** What the grab would change on the tracker, and anything there that needs attention. */
+function grabDetails(
+  row: Result,
+  account: TrackerAccount | undefined,
+  rules?: TrackerRules,
+): Detail[] {
+  const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
+  const goal = goalProgress(account, row.size) ? account?.goal : undefined;
+  const goalShare = goal ? (account!.seedSizeGib! / goal.seedSizeGib) * 100 : 0;
+  return [
+    {
+      label: 'Freeleech',
+      value: account && isFreeleech(row) ? 'No ratio cost' : '',
+      tone: 'free' as const,
+    },
+    {
+      label: 'Ratio',
+      value:
+        impact?.ratioAfter === undefined
+          ? ''
+          : formatChange(impact.ratioBefore?.toFixed(2), impact.ratioAfter.toFixed(2)),
+      tone:
+        impact?.belowMinimum !== undefined
+          ? ('danger' as const)
+          : impact?.belowRank
+            ? ('warning' as const)
+            : undefined,
+    },
+    {
+      label: 'Minimum ratio',
+      value: impact?.belowMinimum === undefined ? '' : String(impact.belowMinimum),
+    },
+    ...[impact?.belowRank, impact?.belowNextRank].map((rank) => ({
+      label: rank ? `${rank.name} needs` : '',
+      value: rank ? `${rank.minRatio} ratio` : '',
+      tone: 'warning' as const,
+    })),
+    {
+      label: 'Buffer',
+      value:
+        impact?.bufferAfterGib === undefined
+          ? ''
+          : formatChange(formatGib(account!.bufferGib!), formatGib(impact.bufferAfterGib)),
+      tone: impact?.overBuffer ? ('danger' as const) : undefined,
+    },
+    {
+      label: 'Earned back in',
+      value:
+        impact?.overBuffer && impact.recoveryDays !== undefined
+          ? formatDays(impact.recoveryDays)
+          : '',
+    },
+    {
+      label: 'Seed size',
+      value: goal
+        ? formatChange(
+            formatGib(account!.seedSizeGib!),
+            formatGib(account!.seedSizeGib! + row.size / GIB),
+          )
+        : '',
+      tone: 'free' as const,
+    },
+    {
+      label: goal ? `${goal.rank} needs` : '',
+      value: goal ? formatGib(goal.seedSizeGib) : '',
+      tone: 'goal' as const,
+      progress: goal && {
+        now: goalShare,
+        added: Math.min(100 - goalShare, (row.size / GIB / goal.seedSizeGib) * 100),
+      },
+    },
+    {
+      label: 'Hit and runs',
+      value:
+        account && hitAndRunNote(account, rules)
+          ? `${account.hitAndRuns}${rules?.hitAndRunsAreCurrent ? '' : ` (${account.newHitAndRuns} new)`}`
+          : '',
+      tone: 'warning' as const,
+    },
+    {
+      label: 'Warnings',
+      value: account?.warnings ? String(account.warnings) : '',
+      tone: 'warning' as const,
+    },
+  ].filter((detail) => detail.value);
 }
 
-/** Ratio and buffer under the tracker name, or why Yata has no fresh numbers. */
-export function AccountLine({ account }: { account?: TrackerAccount }) {
-  if (!account) return null;
-  const problem = accountProblem(account);
-  if (problem) {
+/** The rest of the account and the tracker's rules, for the part of the card that starts folded. */
+function moreDetails(
+  row: Result,
+  account: TrackerAccount | undefined,
+  rules: TrackerRules | undefined,
+  shown: Detail[],
+): Detail[] {
+  const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
+  const seedHours = minSeedHours(rules, row.title, row.size);
+  const exempt = rules?.seedExemptRatio;
+  const gib = (value: number | undefined) => (value === undefined ? '' : formatGib(value));
+  return [
+    { label: 'Ratio', value: account?.ratio?.toFixed(2) ?? '' },
+    { label: 'Buffer', value: gib(account?.bufferGib) },
+    {
+      label: 'Earned back in',
+      value: impact?.recoveryDays === undefined ? '' : formatDays(impact.recoveryDays),
+    },
+    { label: 'Seed size', value: gib(account?.seedSizeGib) },
+    {
+      label: account?.goal ? `${account.goal.rank} needs` : '',
+      value: gib(account?.goal?.seedSizeGib),
+    },
+    { label: 'Seeding', value: account?.seeding?.toLocaleString() ?? '' },
+    { label: 'Hit and runs', value: account?.hitAndRuns?.toLocaleString() ?? '' },
+    {
+      label: 'Promotion',
+      value: account?.target ? `${account.target.met} of ${account.target.total} met` : '',
+    },
+    {
+      label: 'Seed time',
+      value: seedHours
+        ? `${formatSeedTime(seedHours)}${exempt ? ` or ${exempt.toFixed(1)} ratio` : ''}`
+        : '',
+    },
+    { label: 'Minimum ratio', value: rules?.minRatio ? String(rules.minRatio) : '' },
+  ].filter(({ label, value }) => value && !shown.some((detail) => detail.label === label));
+}
+
+function DetailList({ details }: { details: Detail[] }) {
+  return details.map(({ label, value, tone, progress }) => {
+    const arrow = value.indexOf('→') + 1;
     return (
-      <span className="account-line is-problem" title={`${problem} · ${updatedNote(account)}`}>
-        {problem}
-      </span>
+      <Fragment key={label}>
+        <span className="account-card-row">
+          <span>{label}</span>
+          <span className={tone ? `is-${tone}` : undefined}>
+            {arrow > 0 && <span className="account-card-before">{value.slice(0, arrow)}</span>}
+            {value.slice(arrow)}
+          </span>
+        </span>
+        {progress && (
+          <span className="account-card-progress" aria-hidden="true">
+            <span style={{ width: `${progress.now}%` }} />
+            <span style={{ width: `${progress.added}%` }} />
+          </span>
+        )}
+      </Fragment>
     );
+  });
+}
+
+type TrackerNameProps = {
+  row: Result;
+  name: string;
+  icon?: string;
+  account?: TrackerAccount;
+  rules?: TrackerRules;
+};
+
+/** Long enough to move the mouse from the name to the card. */
+const CLOSE_DELAY = 200;
+
+/** Tracker name, its seeding time, and a card with what the grab would change there. */
+export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const button = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const above = useRef<boolean | null>(null);
+  const closing = useRef<number | undefined>(undefined);
+  const id = useId();
+
+  function show(): void {
+    window.clearTimeout(closing.current);
+    setOpen(true);
   }
 
-  const details = [
-    account.group,
-    account.seeding !== undefined && `${account.seeding} seeding`,
-    account.hitAndRuns && `${account.hitAndRuns} hit and runs`,
-    account.warnings && `${account.warnings} warnings`,
-    account.target && `${account.target.met} of ${account.target.total} promotion requirements met`,
-    updatedNote(account),
-  ].filter(Boolean);
+  function close(): void {
+    window.clearTimeout(closing.current);
+    above.current = null;
+    setOpen(false);
+    setExpanded(false);
+  }
+
+  function closeSoon(): void {
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(close, CLOSE_DELAY);
+  }
+
+  useEffect(() => () => window.clearTimeout(closing.current), []);
+
+  useLayoutEffect(() => {
+    if (!open || !button.current || !card.current) return;
+    const anchor = button.current.getBoundingClientRect();
+    const box = card.current.getBoundingClientRect();
+    const below = anchor.bottom + 8;
+    // Unfolding keeps the side it opened on, so the card stays under the mouse.
+    above.current ??= below + box.height >= window.innerHeight;
+    const top = above.current ? anchor.top - box.height - 8 : below;
+    setPosition({
+      left: Math.max(12, Math.min(anchor.left, window.innerWidth - box.width - 12)),
+      top: Math.max(12, Math.min(top, window.innerHeight - box.height - 12)),
+    });
+  }, [open, expanded]);
+
+  useEffect(() => {
+    if (!open) return;
+    const inside = (event: Event) =>
+      button.current?.contains(event.target as Node) ||
+      card.current?.contains(event.target as Node);
+    const outside = (event: Event) => {
+      if (!inside(event)) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (card.current?.contains(document.activeElement)) button.current?.focus();
+      close();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', outside, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', outside, true);
+    };
+  }, [open]);
+
+  const label = (
+    <span className="result-indexer-name">
+      <IndexerIcon src={icon} />
+      <span>{name}</span>
+    </span>
+  );
+  const grab = grabDetails(row, account, rules);
+  const rest = moreDetails(row, account, rules, grab);
+  // Without an account there are only a few rules, so nothing is folded.
+  const main = account ? grab : [...grab, ...rest];
+  const more = account ? rest : [];
+  const problem = account && accountProblem(account);
+  const seedHours = minSeedHours(rules, row.title, row.size);
 
   return (
-    <span
-      className={`account-line ${account.hitAndRuns || account.warnings ? 'is-warning' : ''}`}
-      title={details.join('\n')}
-    >
-      {formatRatio(account.ratio)}
-      {account.bufferGib !== undefined && ` · ${formatGib(account.bufferGib)}`}
+    <span className="result-indexer">
+      {account || main.length ? (
+        <button
+          ref={button}
+          type="button"
+          className="result-indexer-button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+          onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+          onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+          onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
+          onKeyDown={(event) => {
+            // The card sits at the end of the page, so Tab has to be led into it.
+            if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
+            event.preventDefault();
+            toggle.current.focus();
+          }}
+          onClick={show}
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
+      {seedHours && <span className="seed-time">Seed {formatSeedTime(seedHours)}</span>}
+      {open &&
+        createPortal(
+          <div
+            ref={card}
+            id={id}
+            role="dialog"
+            aria-label={`Your account on ${name}`}
+            className="account-card"
+            style={position}
+            onPointerEnter={show}
+            onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+            // Keeps focus on the name, whose blur closes the card.
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <span className="account-card-title">
+              <strong>{name}</strong>
+              {account?.group && <span>{account.group}</span>}
+            </span>
+            <DetailList details={main} />
+            {expanded && (
+              <div id={`${id}-more`} className="account-card-more">
+                <DetailList details={more} />
+              </div>
+            )}
+            {account && (
+              <span className="account-card-note">
+                {problem && <span className="is-warning">{problem}</span>}
+                <span className="account-card-row">
+                  <span>{refreshedAgo(account.updatedAt)}</span>
+                  {more.length > 0 && (
+                    <button
+                      ref={toggle}
+                      type="button"
+                      aria-label={expanded ? 'Less' : 'More'}
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? `${id}-more` : undefined}
+                      onClick={() => setExpanded(!expanded)}
+                      onBlur={(event) => event.relatedTarget !== button.current && close()}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Tab') return;
+                        // Back to the name: Shift+Tab stops there, Tab carries on from it.
+                        if (event.shiftKey) event.preventDefault();
+                        button.current?.focus();
+                        if (!event.shiftKey) close();
+                      }}
+                    >
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              </span>
+            )}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }
 
-/** Warns when a non-freeleech grab would take more than the remaining buffer. */
-export function GrabImpactWarning({ row, account }: { row: Result; account?: TrackerAccount }) {
-  const impact = account && grabImpact(account, row.size, isFreeleech(row));
-  if (!impact?.overBuffer) return null;
-  const ratio =
-    impact.ratioAfter !== undefined
-      ? ` Ratio ${formatRatio(impact.ratioBefore)} → ${formatRatio(impact.ratioAfter)}.`
-      : '';
-  const label = `Over buffer by ${formatGib(-impact.bufferAfterGib!)}.${ratio}`;
+/** What the grab costs, under the release size. */
+export function GrabNote({
+  row,
+  account,
+  rules,
+}: {
+  row: Result;
+  account?: TrackerAccount;
+  rules?: TrackerRules;
+}) {
+  const note = grabNote(account, row.size, isFreeleech(row), rules);
+  return note && <small className={`grab-note is-${note.tone}`}>{note.text}</small>;
+}
+
+/** Marks a release that moves the account towards its seed size goal. */
+export function GoalBadge({ row, account }: { row: Result; account?: TrackerAccount }) {
+  const progress = goalProgress(account, row.size);
   return (
-    <span className="grab-impact" role="img" aria-label={label} title={label}>
-      <TriangleAlert size={13} />
-    </span>
+    progress && (
+      <span className="goal-badge" title={progress.detail}>
+        <img src="/icons/yata.svg" width={14} height={14} alt="" />
+        {progress.text}
+      </span>
+    )
   );
 }
 
-export function GrabSuggestion({ reasons }: { reasons: { text: string }[] }) {
-  const label = `Suggested grab · ${reasons.map((reason) => reason.text).join(' · ')}`;
+export function BestPick({ reason }: { reason: string }) {
   return (
-    <span className="grab-suggestion" role="img" aria-label={label} title={label}>
-      <Award size={13} />
+    <span className="best-pick" title={reason}>
+      <Award size={13} aria-hidden="true" />
+      Best pick
     </span>
   );
 }

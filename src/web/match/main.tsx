@@ -27,6 +27,7 @@ import {
 } from 'react';
 import {
   defaultGrabTarget,
+  goalsKey,
   grabModeKey,
   grabTargetKey,
   parseGrabTargetPreference,
@@ -61,6 +62,7 @@ import { grabRowKey, IndexerIcon, type GrabRowState } from './results/result-pre
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
 import { useTierSettings, useTierSnapshot, useTrashRanks } from './results/trash';
+import { seedGoal } from '../../tracker-accounts';
 import { useTrackerAccounts } from './results/accounts';
 import {
   buildActiveFilterPills,
@@ -196,9 +198,9 @@ function loadSavedNumberList(key: string): number[] {
   }
 }
 
-function loadSavedCustomNames(): Record<string, string> {
+function loadSavedRecord(key: string): Record<string, string> {
   try {
-    return JSON.parse(preferences.getItem('xseek-match-customnames') ?? '{}');
+    return JSON.parse(preferences.getItem(key) ?? '{}');
   } catch {
     return {};
   }
@@ -268,7 +270,10 @@ function App() {
   const [important, setImportant] = useState<number[]>(() =>
     loadSavedNumberList('xseek-match-important'),
   );
-  const [customNames, setCustomNames] = useState<Record<string, string>>(loadSavedCustomNames);
+  const [customNames, setCustomNames] = useState<Record<string, string>>(() =>
+    loadSavedRecord('xseek-match-customnames'),
+  );
+  const [goals, setGoals] = useState<Record<string, string>>(() => loadSavedRecord(goalsKey));
   const [saveError, setSaveError] = useState('');
   const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
   const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
@@ -396,6 +401,18 @@ function App() {
     try {
       preferences.setItem('xseek-match-customnames', JSON.stringify(next));
       setCustomNames(next);
+    } catch {
+      setSaveError('Could not save preferences.');
+    }
+  }
+
+  function chooseGoal(id: number, rank: string): void {
+    const next = { ...goals };
+    if (rank) next[id] = rank;
+    else delete next[id];
+    try {
+      preferences.setItem(goalsKey, JSON.stringify(next));
+      setGoals(next);
     } catch {
       setSaveError('Could not save preferences.');
     }
@@ -631,6 +648,19 @@ function App() {
     void refreshTrackers();
     return () => controller.abort();
   }, [refreshKey]);
+
+  const accountsWithGoals = useMemo(() => {
+    const rules = new Map(availability.trackers.map((tracker) => [tracker.id, tracker.rules]));
+    return Object.fromEntries(
+      Object.values(accounts).map((account) => [
+        account.indexerId,
+        {
+          ...account,
+          goal: seedGoal(account, rules.get(account.indexerId), goals[account.indexerId]),
+        },
+      ]),
+    );
+  }, [accounts, availability.trackers, goals]);
 
   const previousSearchTop = useRef<number | null>(null);
   const layoutAnimation = useRef<Animation | null>(null);
@@ -915,6 +945,8 @@ function App() {
         onToggleImportant={toggleImportantTracker}
         onToggleTracker={toggleTracker}
         accounts={accounts}
+        goals={goals}
+        onChooseGoal={chooseGoal}
       />
     );
   }
@@ -1231,7 +1263,7 @@ function App() {
             matching={matching}
             trashRanks={trashRanks}
             lastSearch={lastSearch}
-            accounts={accounts}
+            accounts={accountsWithGoals}
             grabModeEnabled={grabMode}
             grabStates={grabStates}
             grabTargetLabel={grabTargetLabel}
