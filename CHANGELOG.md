@@ -8,7 +8,7 @@ All notable changes to xseek match will be documented in this file.
 - Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
 - Hover, focus or tap a tracker name, or its Yata icon, for the numbers: your ratio and buffer before and after, and the tracker's seed time. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
 - Seed times are worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
-- A Yata icon with green chevrons marks releases that move you towards a rank's seed size. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
+- A Yata icon with a green chevron marks releases that move you towards a rank's seed size, and two chevrons mark ones big enough to reach it. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
 - A medal marks the best copy. It's the one freeleech copy, the one that helps your goal or the only one without a drawback, and copies without seeders are never picked.
 
 ### Changed

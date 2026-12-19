@@ -301,7 +301,13 @@ it('points out grabs that move an account towards its seed size goal', () => {
   expect(seedGoal({ ...member, seedSizeGib: undefined }, rules)).toBeUndefined();
 
   const working = { ...member, goal: seedGoal(member, rules) };
-  expect(goalNote(working, 60 * GIB)).toBe('Towards Elite');
+  expect(goalNote(working, 60 * GIB)).toEqual({ text: 'Towards Elite', reached: false });
+  const missing = 1000 - working.seedSizeGib!;
+  expect(goalNote(working, (missing - 1) * GIB)!.reached).toBe(false);
+  expect(goalNote(working, missing * GIB)).toEqual({
+    text: 'Reaches Elite seed size',
+    reached: true,
+  });
   expect(goalNote(working, 0.5 * GIB)).toBeNull();
   expect(goalNote(member, 60 * GIB)).toBeNull();
 

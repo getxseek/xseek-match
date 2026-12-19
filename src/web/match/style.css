@@ -2769,11 +2769,10 @@ html {
   color: var(--danger-text);
 }
 .goal-badge {
+  position: relative;
   display: inline-flex;
-  align-items: center;
   flex-shrink: 0;
-  gap: 3px;
-  padding: 4px;
+  padding: 4px 4px 4px 8px;
   margin: -4px;
   border: 0;
   border-radius: 5px;
@@ -2784,16 +2783,44 @@ html {
 .goal-badge:hover {
   background: var(--gray-19);
 }
+/* The gradient clears the logo's top left corner for the chevrons. */
 .yata-mark {
-  width: 17px;
-  height: 17px;
+  width: 21px;
+  height: 21px;
   background: var(--gray-aa);
-  mask: url('/icons/yata.svg') center / contain no-repeat;
+  mask:
+    url('/icons/yata.svg') center / contain no-repeat,
+    radial-gradient(circle at 2px 4px, transparent 5.4px, #000 5.9px);
+  mask-composite: intersect;
+}
+.yata-mark.goal-reached {
+  mask-image:
+    url('/icons/yata.svg'), radial-gradient(circle at 2px 5px, transparent 6.6px, #000 7.1px);
+}
+.goal-chevrons {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.goal-reached + .goal-chevrons {
+  top: 3px;
 }
 @media (pointer: coarse) {
   .goal-badge {
-    padding: 12px 8px;
+    padding: 12px 8px 12px 12px;
     margin: -12px -8px;
+  }
+  .goal-chevrons {
+    top: 12px;
+    left: 8px;
+  }
+  .goal-reached + .goal-chevrons {
+    top: 11px;
   }
 }
 .indexer-goal {

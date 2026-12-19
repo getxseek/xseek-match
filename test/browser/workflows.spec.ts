@@ -1040,6 +1040,7 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
   await expect(page.locator('.goal-badge')).toHaveAttribute('aria-label', 'Towards Archivist');
+  await expect(page.locator('.goal-chevrons path')).toHaveCount(1);
   // The icon opens the same card as the tracker name.
   await page.locator('.goal-badge').click();
   await expect(card).toHaveCount(1);

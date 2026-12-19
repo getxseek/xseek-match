@@ -66,15 +66,22 @@ export function seedGoal(
 /** A grab adding less than this share of what a goal still needs isn't worth pointing out. */
 const MIN_GOAL_SHARE = 0.01;
 
-/** The goal seeding a release helps with, or null when it barely does. */
-export function goalNote(account: TrackerAccount | undefined, sizeBytes: number): string | null {
+/** How seeding a release helps the goal, or null when it barely does. */
+export function goalNote(
+  account: TrackerAccount | undefined,
+  sizeBytes: number,
+): { text: string; reached: boolean } | null {
   const goal = account?.goal;
   const seeding = account?.seedSizeGib;
   if (!goal || seeding === undefined) return null;
   const sizeGib = sizeBytes / GIB;
   const missing = goal.seedSizeGib - seeding;
   if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
-  return `Towards ${goal.rank}`;
+  const reached = sizeGib >= missing;
+  return {
+    text: reached ? `Reaches ${goal.rank} seed size` : `Towards ${goal.rank}`,
+    reached,
+  };
 }
 
 /** A grab that leaves the ratio at or above this isn't worth mentioning. */

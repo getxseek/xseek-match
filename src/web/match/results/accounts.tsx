@@ -1,4 +1,4 @@
-import { Award, ChevronDown, ChevronsUp } from 'lucide-react';
+import { Award, ChevronDown } from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -461,6 +461,23 @@ export function GrabNote({
 }
 
 /** Marks a release that moves the account towards its seed size goal, and opens the card. */
+/** One chevron when a grab adds to the goal, two when it reaches it. */
+function GoalChevrons({ double }: { double: boolean }) {
+  const height = double ? 11 : 7;
+  return (
+    <svg
+      className="goal-chevrons"
+      width={10}
+      height={height}
+      viewBox={`0 0 10 ${height}`}
+      aria-hidden="true"
+    >
+      <path d="M1.5 5.5 5 2l3.5 3.5" />
+      {double && <path d="M1.5 9.5 5 6l3.5 3.5" />}
+    </svg>
+  );
+}
+
 export function GoalBadge({ row, name, account, rules }: Omit<TrackerNameProps, 'icon'>) {
   const note = goalNote(account, row.size);
   return (
@@ -471,10 +488,10 @@ export function GoalBadge({ row, name, account, rules }: Omit<TrackerNameProps, 
         account={account}
         rules={rules}
         className="goal-badge"
-        iconLabel={note}
+        iconLabel={note.text}
       >
-        <span className="yata-mark" />
-        <ChevronsUp size={14} strokeWidth={2.4} aria-hidden="true" />
+        <span className={note.reached ? 'yata-mark goal-reached' : 'yata-mark'} />
+        <GoalChevrons double={note.reached} />
       </AccountCard>
     )
   );
