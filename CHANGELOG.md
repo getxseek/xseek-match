@@ -4,17 +4,42 @@ All notable changes to xseek match will be documented in this file.
 
 ## Unreleased
 
-### Results
-- With Yata connected, a Yata icon on a row shows what the grab does to your account. One amber chevron down means it goes over your buffer or below your rank's ratio, and two red ones mean below the tracker's minimum ratio. Without a chevron, it only lowers your ratio a little. Grabs that change little have no icon.
-- Hover, focus or tap a tracker name, or its Yata icon, for the numbers: your ratio and buffer before and after, and the tracker's seed time. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
-- Seed times are worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
-- A green chevron up marks releases that move you towards a rank's seed size, and two mark ones big enough to reach it. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
-- A medal marks the best copy. It's the one freeleech copy, the one that helps your goal or the only one without a drawback, and copies without seeders are never picked.
+Reworks the Yata integration: results show what a grab does to your account on each tracker, and which ones move you towards a rank.
+
+### Yata
+- A Yata icon on a result replaces the line with your ratio and buffer. Grabs that change little have no icon.
+
+  | Icon | Meaning |
+  | --- | --- |
+  | One green chevron up | Moves you towards your seed size goal |
+  | Two green chevrons up | Big enough to reach it |
+  | No chevron | Lowers your ratio a little |
+  | One amber chevron down | Over your buffer, or below your rank's ratio |
+  | Two red chevrons down | Below the tracker's minimum ratio |
+
+- Hover or tap the icon or the tracker name for the numbers: your ratio, buffer and seed size before and after, and how long you have to seed. It also says when the grab would leave you below the next rank's ratio. The arrow unfolds the rest of your account.
+- Seed size goals aim at your next rank. Pick another rank or turn it off per tracker in **Settings → Indexers**.
+- A medal marks the best copy: the only freeleech one, the one that helps your goal or the only one without a drawback. Copies without seeders are never picked.
+- Shows how long ago Yata refreshed each account.
+
+### Tracker rules
+- Minimum ratios, seed times and rank requirements for 38 trackers are bundled, taken from Yata's tracker definitions. Seed times show without a Yata connection, and depend on the release's name and size where the tracker's rules do.
+
+### Grab mode
+- Also asks for confirmation when a grab would take you below the tracker's minimum ratio.
 
 ### Changed
-- Grab mode also asks for confirmation when a grab would take you below the tracker's minimum ratio.
 - Hit and runs no longer show or affect the order, since a grab doesn't change them. Yata still lists them.
-- Trackers you're working towards a promotion on no longer rank higher, since a grab may not help with what's left.
+- Trackers with an unfinished promotion no longer rank higher, since a grab may not help with what's left.
+
+### Upgrading
+No `.env` or `compose.yaml` changes are needed.
+
+- The Yata token now also uses **History** access, to work out how long a grab over your buffer takes to earn back. Without it that line is left out and everything else works.
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 ## 0.4.0 - 2026-12-19
 
