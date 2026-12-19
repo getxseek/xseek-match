@@ -105,7 +105,9 @@ function ReleaseRowItem({
         <span className="release-indicators">
           {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <BestPick reason={suggestion} />}
-          {!alreadyInQui && <GoalBadge row={row} account={account} />}
+          {!alreadyInQui && (
+            <GoalBadge row={row} name={displayName} account={account} rules={rules} />
+          )}
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
         </span>
       </span>

@@ -2769,7 +2769,32 @@ html {
   color: var(--danger-text);
 }
 .goal-badge {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
+  gap: 3px;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--positive-text);
+  cursor: pointer;
+}
+.goal-badge:hover {
+  background: var(--gray-19);
+}
+.yata-mark {
+  width: 17px;
+  height: 17px;
+  background: var(--gray-aa);
+  mask: url('/icons/yata.svg') center / contain no-repeat;
+}
+@media (pointer: coarse) {
+  .goal-badge {
+    padding: 12px 8px;
+    margin: -12px -8px;
+  }
 }
 .indexer-goal {
   display: flex;

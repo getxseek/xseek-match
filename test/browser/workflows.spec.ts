@@ -1039,7 +1039,15 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await page.getByRole('button', { name: 'Search page', exact: true }).click();
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
-  await expect(page.locator('.goal-badge')).toHaveAttribute('alt', 'Towards Archivist');
+  await expect(page.locator('.goal-badge')).toHaveAttribute('aria-label', 'Towards Archivist');
+  // The icon opens the same card as the tracker name.
+  await page.locator('.goal-badge').click();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Archivist needs2.00 TiB');
+  const goalCard = (await card.boundingBox())!;
+  expect(goalCard.x + goalCard.width).toBeLessThanOrEqual(viewport.width);
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
   const title = releaseRows.first().locator('.original-title > span').first();
   expect((await title.boundingBox())!.width).toBeGreaterThan(150);
   // Freeleech leaves ratio and buffer alone, so the card only has that and the goal.

@@ -15,7 +15,7 @@ import {
   accountProblem,
   grabImpact,
   grabNote,
-  goalProgress,
+  goalNote,
   grabScore,
   refreshedAgo,
   seedGoal,
@@ -308,12 +308,9 @@ it('points out grabs that move an account towards its seed size goal', () => {
   expect(seedGoal({ ...member, seedSizeGib: undefined }, rules)).toBeUndefined();
 
   const working = { ...member, goal: seedGoal(member, rules) };
-  expect(goalProgress(working, 60 * GIB)).toEqual({
-    text: 'Towards Elite',
-    detail: 'adds 60.0 GiB seed size, 100.0 GiB to go',
-  });
-  expect(goalProgress(working, 0.5 * GIB)).toBeNull();
-  expect(goalProgress(member, 60 * GIB)).toBeNull();
+  expect(goalNote(working, 60 * GIB)).toBe('Towards Elite');
+  expect(goalNote(working, 0.5 * GIB)).toBeNull();
+  expect(goalNote(member, 60 * GIB)).toBeNull();
 
   const accounts = { 1: working, 2: account({ indexerId: 2, bufferGib: 500 }) };
   expect(suggestedGrab([row(1), row(2)], accounts)).toMatchObject({

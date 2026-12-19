@@ -69,23 +69,15 @@ export function seedGoal(
 /** A grab adding less than this share of what a goal still needs isn't worth pointing out. */
 const MIN_GOAL_SHARE = 0.01;
 
-type GoalProgress = { text: string; detail: string };
-
-/** How seeding a release moves the account towards its goal, or null when it barely does. */
-export function goalProgress(
-  account: TrackerAccount | undefined,
-  sizeBytes: number,
-): GoalProgress | null {
+/** The goal seeding a release helps with, or null when it barely does. */
+export function goalNote(account: TrackerAccount | undefined, sizeBytes: number): string | null {
   const goal = account?.goal;
   const seeding = account?.seedSizeGib;
   if (!goal || seeding === undefined) return null;
   const sizeGib = sizeBytes / GIB;
   const missing = goal.seedSizeGib - seeding;
   if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
-  return {
-    text: `Towards ${goal.rank}`,
-    detail: `adds ${formatGib(sizeGib)} seed size, ${formatGib(missing)} to go`,
-  };
+  return `Towards ${goal.rank}`;
 }
 
 /** A grab that leaves the ratio at or above this isn't worth mentioning. */
@@ -222,7 +214,7 @@ export function grabScore(
   if (freeleech) score += 2;
   const impact = grabImpact(account, row.size, freeleech, rules);
   if (grabRisks(impact).length) score -= 3;
-  else if (goalProgress(account, row.size)) score += 1;
+  else if (goalNote(account, row.size)) score += 1;
   if (impact?.belowRank) score -= 1;
   if (row.seeders === 0) score -= 3;
   if (hitAndRunNote(account, rules)) score -= 1;

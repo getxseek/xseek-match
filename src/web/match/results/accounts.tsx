@@ -1,5 +1,13 @@
-import { Award, ChevronDown } from 'lucide-react';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Award, ChevronDown, ChevronsUp } from 'lucide-react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { isFreeleech, type Result } from '../../../domain/matching/group';
 import {
@@ -11,7 +19,7 @@ import {
   accountProblem,
   formatGib,
   GIB,
-  goalProgress,
+  goalNote,
   grabImpact,
   grabNote,
   hitAndRunNote,
@@ -94,7 +102,7 @@ function grabDetails(
   rules?: TrackerRules,
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
-  const goal = goalProgress(account, row.size) ? account?.goal : undefined;
+  const goal = goalNote(account, row.size) ? account?.goal : undefined;
   const seedHours = minSeedHours(rules, row.title, row.size);
   const exempt = rules?.seedExemptRatio;
   const goalShare = goal ? (account!.seedSizeGib! / goal.seedSizeGib) * 100 : 0;
@@ -236,19 +244,30 @@ function DetailList({ details }: { details: Detail[] }) {
   });
 }
 
-type TrackerNameProps = {
+type AccountCardProps = {
   row: Result;
   name: string;
-  icon?: string;
   account?: TrackerAccount;
   rules?: TrackerRules;
+  className: string;
+  /** Names the button when it only has an icon. Such a button repeats the tracker name's card. */
+  iconLabel?: string;
+  children: ReactNode;
 };
 
 /** Long enough to move the mouse from the name to the card. */
 const CLOSE_DELAY = 200;
 
-/** Tracker name and a card with what the grab would change there. */
-export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
+/** A button that opens a card with what the grab would change on the tracker. */
+function AccountCard({
+  row,
+  name,
+  account,
+  rules,
+  className,
+  iconLabel,
+  children,
+}: AccountCardProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -317,12 +336,6 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
     };
   }, [open]);
 
-  const label = (
-    <span className="result-indexer-name">
-      <IndexerIcon src={icon} />
-      <span>{name}</span>
-    </span>
-  );
   const grab = grabDetails(row, account, rules);
   const rest = moreDetails(row, account, rules, grab);
   // Without an account there are only a few rules, so nothing is folded.
@@ -330,33 +343,33 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
   const more = account ? rest : [];
   const problem = account && accountProblem(account);
 
+  if (!account && !main.length) return children;
   return (
-    <span className="result-indexer">
-      {account || main.length ? (
-        <button
-          ref={button}
-          type="button"
-          className="result-indexer-button"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
-          onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
-          onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
-          onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
-          onKeyDown={(event) => {
-            // The card sits at the end of the page, so Tab has to be led into it.
-            if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
-            event.preventDefault();
-            toggle.current.focus();
-          }}
-          onClick={show}
-        >
-          {label}
-        </button>
-      ) : (
-        label
-      )}
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={iconLabel}
+        // The tracker name already gives the keyboard this card.
+        tabIndex={iconLabel ? -1 : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+        onPointerLeave={(event) => event.pointerType === 'mouse' && closeSoon()}
+        onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+        onBlur={(event) => !card.current?.contains(event.relatedTarget) && close()}
+        onKeyDown={(event) => {
+          // The card sits at the end of the page, so Tab has to be led into it.
+          if (event.key !== 'Tab' || event.shiftKey || !toggle.current) return;
+          event.preventDefault();
+          toggle.current.focus();
+        }}
+        onClick={show}
+      >
+        {children}
+      </button>
       {open &&
         createPortal(
           <div
@@ -412,6 +425,33 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
           </div>,
           document.body,
         )}
+    </>
+  );
+}
+
+type TrackerNameProps = {
+  row: Result;
+  name: string;
+  icon?: string;
+  account?: TrackerAccount;
+  rules?: TrackerRules;
+};
+
+export function TrackerName({ row, name, icon, account, rules }: TrackerNameProps) {
+  return (
+    <span className="result-indexer">
+      <AccountCard
+        row={row}
+        name={name}
+        account={account}
+        rules={rules}
+        className="result-indexer-button"
+      >
+        <span className="result-indexer-name">
+          <IndexerIcon src={icon} />
+          <span>{name}</span>
+        </span>
+      </AccountCard>
     </span>
   );
 }
@@ -430,19 +470,22 @@ export function GrabNote({
   return note && <small className={`grab-note is-${note.tone}`}>{note.text}</small>;
 }
 
-/** Marks a release that moves the account towards its seed size goal. */
-export function GoalBadge({ row, account }: { row: Result; account?: TrackerAccount }) {
-  const progress = goalProgress(account, row.size);
+/** Marks a release that moves the account towards its seed size goal, and opens the card. */
+export function GoalBadge({ row, name, account, rules }: Omit<TrackerNameProps, 'icon'>) {
+  const note = goalNote(account, row.size);
   return (
-    progress && (
-      <img
+    note && (
+      <AccountCard
+        row={row}
+        name={name}
+        account={account}
+        rules={rules}
         className="goal-badge"
-        src="/icons/yata.svg"
-        width={16}
-        height={16}
-        alt={progress.text}
-        title={`${progress.text}: ${progress.detail}`}
-      />
+        iconLabel={note}
+      >
+        <span className="yata-mark" />
+        <ChevronsUp size={14} strokeWidth={2.4} aria-hidden="true" />
+      </AccountCard>
     )
   );
 }
