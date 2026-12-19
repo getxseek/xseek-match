@@ -4,6 +4,8 @@ All notable changes to xseek match will be documented in this file.
 
 ## Unreleased
 
+Adds release group tiers, text filtering, Grab mode, a metadata lookup fallback and optional encryption for saved API keys.
+
 ### Matching
 - **Settings → Matching → Release tiers** ranks release groups by [TRaSH Guides](https://trash-guides.info) or [Dictionarry](https://dictionarry.dev) tiers and marks each with its tier (`WEB T1`, `BD T2`, `LQ`, `Banned`). With TRaSH, movies use the Radarr formats, series the Sonarr ones, and anime the anime tiers; anime is detected from the Sonarr series type, the anime category or `[Group]` naming. With Dictionarry, pick one of its quality profiles (`1080p Quality`, `2160p Efficient` and so on); it has no anime tiers. Off by default.
 
@@ -19,6 +21,16 @@ All notable changes to xseek match will be documented in this file.
 
 ### Security
 - Set `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` (32-byte base64 or 64-character hex) to encrypt integration API keys in the database with AES-256-GCM. Existing keys are encrypted at the next start. Keep the key safe: without it, the saved API keys have to be entered again. Off by default; **Settings → Info** shows the current state.
+
+### Upgrading
+No `.env` or `compose.yaml` changes are needed.
+
+- The metadata lookup is on after upgrading. To keep title searches away from IMDb, set `EXTERNAL_LOOKUP_ENABLED=false` before you start the new version.
+- To encrypt saved API keys, back up your data volume, generate a key with `openssl rand -hex 32` and set it as `ENCRYPTION_KEY`. Earlier versions can't read encrypted API keys, so you need that backup to go back to one.
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 ## 0.3.0 - 2026-11-26
 
