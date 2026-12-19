@@ -36,6 +36,7 @@ export type TitleMatch = {
   imdb?: string;
   poster?: string;
   seasons: number[];
+  anime?: boolean;
 };
 
 const ROW_HEIGHT_PX = 72;

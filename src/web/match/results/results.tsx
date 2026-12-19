@@ -10,6 +10,12 @@ import { parseReleaseName } from '../../../parser/parse-release-name';
 import { quiResultKey } from '../../../qui-result';
 import type { SearchMode } from '../../../search-history';
 import { accountProblem, grabReasons, grabScore, suggestedGrab } from '../../../tracker-accounts';
+import { Button } from '../../components/ui/button';
+import {
+  ActiveFilterPills,
+  QuickFilterInput,
+  type ActiveFilterPill,
+} from '../search/search-filters';
 import { AccountLine, GrabImpactWarning, GrabSuggestion, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
@@ -22,6 +28,8 @@ import {
   SizeConsistency,
   type GrabRowState,
 } from './result-presenters';
+import { TrashBadge, type TrashRanks } from './trash';
+import type { TrashRank } from '../../../domain/trash/trash-tiers';
 
 function formatGigabytes(bytes: number): string {
   return bytes > 0 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : 'Unknown size';
@@ -52,6 +60,7 @@ type ReleaseRowItemProps = {
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
+  trashRank?: TrashRank | null;
 };
 
 function ReleaseRowItem({
@@ -68,6 +77,7 @@ function ReleaseRowItem({
   grabTargetLabel,
   grabTargetKind,
   onGrab,
+  trashRank,
 }: ReleaseRowItemProps) {
   const deviationPercent =
     isOutlier && referenceSize ? formatSizeDeviationPercent(row.size, referenceSize) : null;
@@ -85,6 +95,7 @@ function ReleaseRowItem({
       <span className="original-title">
         <span>{row.title}</span>
         <span className="release-indicators">
+          {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <GrabSuggestion reasons={suggestion} />}
           <GrabImpactWarning row={row} account={account} />
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
@@ -167,6 +178,7 @@ type ReleaseGroupCardProps = {
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
+  trashRank?: TrashRank | null;
 };
 
 function ReleaseGroupCard({
@@ -185,6 +197,7 @@ function ReleaseGroupCard({
   grabTargetLabel,
   grabTargetKind,
   onGrab,
+  trashRank,
 }: ReleaseGroupCardProps) {
   const primaryRow = group.rows[0]!;
   const trackerCount = new Set(group.rows.map((row) => row.indexerId)).size;
@@ -228,6 +241,7 @@ function ReleaseGroupCard({
               <span>{trackerCount}</span>
             </span>
             <span>{formatGigabytes(primaryRow.size)}</span>
+            {!flat && trashRank && <TrashBadge rank={trashRank} />}
             {importantTrackers.map((tracker) => {
               const isPresent = group.rows.some((row) => row.indexerId === tracker.id);
               const account = accounts[tracker.id];
@@ -274,6 +288,7 @@ function ReleaseGroupCard({
             grabTargetLabel={grabTargetLabel}
             grabTargetKind={grabTargetKind}
             onGrab={onGrab}
+            trashRank={flat ? trashRank : undefined}
           />
         ))}
       </div>
@@ -298,6 +313,7 @@ type ResultsViewProps = {
   onToggleQui: () => void;
   allowedResults: Result[];
   matching: MatchingConfig;
+  trashRanks: TrashRanks | null;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
   grabModeEnabled?: boolean;
@@ -305,6 +321,11 @@ type ResultsViewProps = {
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
   onGrab?: (row: Result) => void;
+  textFilter: string;
+  onTextFilterChange: (updater: string | ((prev: string) => string)) => void;
+  filterPills: ActiveFilterPill[];
+  hasActiveFilters: boolean;
+  onClearFilters: () => void;
 };
 
 export function ResultsView({
@@ -324,6 +345,7 @@ export function ResultsView({
   onToggleQui,
   allowedResults,
   matching,
+  trashRanks,
   lastSearch,
   accounts,
   grabModeEnabled,
@@ -331,10 +353,15 @@ export function ResultsView({
   grabTargetLabel,
   grabTargetKind,
   onGrab,
+  textFilter,
+  onTextFilterChange,
+  filterPills,
+  hasActiveFilters,
+  onClearFilters,
 }: ResultsViewProps) {
   if (results === null) return null;
 
-  const displayGroups: DisplayGroup[] =
+  const baseGroups: DisplayGroup[] =
     mode === 'groups'
       ? groups
       : visibleResults.map((row) => ({
@@ -342,6 +369,17 @@ export function ResultsView({
           rows: [row],
           evidence: 'single' as const,
         }));
+  // Array sort is stable, so equal scores keep the tracker-coverage order.
+  const displayGroups = trashRanks
+    ? [...baseGroups].sort(
+        (left, right) =>
+          (trashRanks.get(right.rows[0]!)?.score ?? 0) -
+          (trashRanks.get(left.rows[0]!)?.score ?? 0),
+      )
+    : baseGroups;
+
+  const showFilterBar =
+    allowedResults.length > 0 || filterPills.length > 0 || textFilter.trim().length > 0;
 
   return (
     <section className="match-results results-arrive" aria-live="polite">
@@ -355,6 +393,9 @@ export function ResultsView({
           </h2>
         </div>
         <div className="results-actions">
+          {showFilterBar && (
+            <QuickFilterInput textFilter={textFilter} onTextFilterChange={onTextFilterChange} />
+          )}
           <QuiSearchStatus
             state={quiState}
             trackerOnly={mode === 'all'}
@@ -372,11 +413,22 @@ export function ResultsView({
         </div>
       </div>
 
+      {showFilterBar && <ActiveFilterPills pills={filterPills} onClearAll={onClearFilters} />}
+
       {visibleResults.length === 0 && (
         <div className="match-empty">
-          {allowedResults.length
-            ? 'No results match these filters.'
-            : 'No results returned. Try another title or season spelling.'}
+          {allowedResults.length ? (
+            <>
+              <span>No results match these filters.</span>
+              {hasActiveFilters && (
+                <Button variant="outline" size="sm" onClick={onClearFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </>
+          ) : (
+            'No results returned. Try another title or season spelling.'
+          )}
         </div>
       )}
 
@@ -401,6 +453,7 @@ export function ResultsView({
               grabTargetLabel={grabTargetLabel}
               grabTargetKind={grabTargetKind}
               onGrab={onGrab}
+              trashRank={trashRanks?.get(primaryRow)}
             />
           );
         })}
