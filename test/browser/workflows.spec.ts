@@ -915,7 +915,7 @@ test('qui presence is reused for a minute when re-running a search', async ({ pa
 });
 
 test('rows show what a grab costs, the seed time and the account card', async ({ page }) => {
-  await fixture(page);
+  const state = await fixture(page);
   const gib = 1024 ** 3;
   await page.route('**/api/match/search**', (route) =>
     route.fulfill({
@@ -938,7 +938,10 @@ test('rows show what a grab costs, the seed time and the account card', async ({
           name: 'Tracker ' + id,
           available: true,
           categories: ['TV'],
-          rules: id === 1 ? { minRatio: 0.4, minSeedDays: 5 } : undefined,
+          rules:
+            id === 1
+              ? { minRatio: 0.4, minSeedDays: 5 }
+              : { ranks: [{ name: 'User' }, { name: 'Archivist', minSeedSizeGib: 2048 }] },
         })),
       },
     }),
@@ -959,6 +962,7 @@ test('rows show what a grab costs, the seed time and the account card', async ({
       uploadedGib: 60 + bufferGib,
       downloadedGib: 60,
       bufferGib,
+      seedSizeGib: 1024,
       updatedAt: 1783958100,
     });
     return route.fulfill({
@@ -994,6 +998,19 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   expect(scan.violations).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
+
+  // No known rank, so no goal until one is picked.
+  await expect(page.locator('.goal-badge')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Indexers', exact: true }).click();
+  await page.getByLabel('Seed size goal for Tracker 2').selectOption('Archivist');
+  await expect.poll(() => state.values['xseek-match-goals']).toBe('{"2":"Archivist"}');
+  await page.getByRole('button', { name: 'Search page', exact: true }).click();
+  if (!(await releaseRows.first().isVisible()))
+    await page.locator('.release-group summary').first().click();
+  await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
+  const title = releaseRows.first().locator('.original-title > span').first();
+  expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });
 
 test('logs open scrolled to the newest entry', async ({ page }) => {

@@ -1,3 +1,12 @@
+/** A rank members can hold, with the ratio and seed size it takes to reach it. */
+export type TrackerRank = {
+  name: string;
+  track?: string;
+  minRatio?: number;
+  /** Also set when seed size is only one of the ways to reach the rank. */
+  minSeedSizeGib?: number;
+};
+
 /** A tracker's ratio, seeding and hit and run rules, as recorded in Yata's tracker definitions. */
 export type TrackerRules = {
   minRatio?: number;
@@ -15,6 +24,8 @@ export type TrackerRules = {
   seedExemptRatio?: number;
   /** The hit and run count only holds open ones, so any above zero needs attention. */
   hitAndRunsAreCurrent?: boolean;
+  /** Lowest first on each track. Left out when no rank asks for a ratio or seed size. */
+  ranks?: TrackerRank[];
 };
 
 export type TrackerRulesSnapshot = {
@@ -22,6 +33,18 @@ export type TrackerRulesSnapshot = {
   date: string;
   trackers: { hosts: string[]; rules: TrackerRules }[];
 };
+
+/** The named rank and the one after it on the same track. */
+export function rankStanding(
+  rules: TrackerRules | undefined,
+  group: string | undefined,
+): { current?: TrackerRank; next?: TrackerRank } {
+  const ranks = rules?.ranks ?? [];
+  const at = ranks.findIndex((rank) => rank.name.toLowerCase() === group?.toLowerCase());
+  const current = ranks[at];
+  if (!current) return {};
+  return { current, next: ranks.slice(at + 1).find((rank) => rank.track === current.track) };
+}
 
 const GIB = 1024 ** 3;
 

@@ -15,8 +15,10 @@ import {
   accountProblem,
   grabImpact,
   grabNote,
+  goalProgress,
   grabScore,
   refreshedAgo,
+  seedGoal,
   suggestedGrab,
   trackerHost,
   type TrackerAccount,
@@ -42,6 +44,7 @@ const summary = {
       downloaded_gib: 512,
       buffer_gib: 512,
       seeding: 421,
+      seed_size_gib: 900,
       hit_and_runs: 0,
       updated_at: 1783958100,
       api_key: 'never-copied',
@@ -104,7 +107,12 @@ it('parses Yata trackers defensively and joins them to indexers by hostname', ()
     'Not in Prowlarr',
   ]);
   expect(JSON.stringify(trackers)).not.toContain('never-copied');
-  expect(trackers[0]).toMatchObject({ host: 'alpha-tracker.example', ratio: 2, seeding: 421 });
+  expect(trackers[0]).toMatchObject({
+    host: 'alpha-tracker.example',
+    ratio: 2,
+    seeding: 421,
+    seedSizeGib: 900,
+  });
   expect(trackers[1]).toMatchObject({ status: 'error', errorKind: 'http_401' });
   expect(() => parseYataSummary({})).toThrow();
 
@@ -257,6 +265,65 @@ it('names the one thing worth knowing about a grab', () => {
   expect(note({ hitAndRuns: 4 })).toBe('Ratio 1.50 → 1.15');
   expect(note({ hitAndRuns: 4, newHitAndRuns: 1 })).toBe('1 new hit and run');
   expect(note({ hitAndRuns: 2 }, { hitAndRunsAreCurrent: true })).toBe('2 open hit and runs');
+});
+
+it('warns when a grab goes under the ratio a rank asks for', () => {
+  const rules = {
+    minRatio: 0.4,
+    ranks: [
+      { name: 'Power User', minRatio: 1.2 },
+      { name: 'Elite', minRatio: 1.4 },
+    ],
+  };
+  const held = account({ group: 'Power User', hitAndRuns: 1, newHitAndRuns: 1 });
+  expect(grabNote(held, 30 * GIB, false, rules)).toEqual({
+    tone: 'warning',
+    text: "Below Power User's 1.2 ratio",
+  });
+  expect(grabImpact(held, 10 * GIB, false, rules)).toMatchObject({
+    belowRank: undefined,
+    belowNextRank: { name: 'Elite' },
+  });
+  expect(grabScore(row(1, { size: 30 * GIB }), account({ group: 'Power User' }), rules)).toBe(-1);
+  // Over buffer is worse, and a ratio already under the rank's isn't this grab's doing.
+  expect(grabNote(held, 60 * GIB, false, rules)?.text).toBe('Over buffer by 10.0 GiB');
+  expect(grabImpact({ ...held, ratio: 1.1 }, 30 * GIB, false, rules)!.belowRank).toBeUndefined();
+  expect(grabNote(held, 30 * GIB, true, rules)?.text).toBe('Freeleech');
+});
+
+it('points out grabs that move an account towards its seed size goal', () => {
+  const rules = {
+    ranks: [
+      { name: 'User' },
+      { name: 'Elite', minSeedSizeGib: 1000 },
+      { name: 'Archivist', track: 'Seeder', minSeedSizeGib: 10240 },
+    ],
+  };
+  const member = account({ group: 'User', seedSizeGib: 900, bufferGib: 500 });
+  expect(seedGoal(member, rules)).toEqual({ rank: 'Elite', seedSizeGib: 1000 });
+  expect(seedGoal(member, rules, 'Archivist')?.rank).toBe('Archivist');
+  expect(seedGoal(member, rules, 'none')).toBeUndefined();
+  expect(seedGoal(member, undefined)).toBeUndefined();
+  expect(seedGoal({ ...member, seedSizeGib: 1000 }, rules)).toBeUndefined();
+  expect(seedGoal({ ...member, seedSizeGib: undefined }, rules)).toBeUndefined();
+
+  const working = { ...member, goal: seedGoal(member, rules) };
+  expect(goalProgress(working, 60 * GIB)).toEqual({
+    text: '+60.0 GiB to Elite',
+    detail: 'Seeding 900.0 GiB of 1000.0 GiB',
+  });
+  expect(goalProgress(working, 100 * GIB)?.text).toBe('Reaches Elite seed size');
+  expect(goalProgress(working, 0.5 * GIB)).toBeNull();
+  expect(goalProgress(member, 60 * GIB)).toBeNull();
+
+  const accounts = { 1: working, 2: account({ indexerId: 2, bufferGib: 500 }) };
+  expect(suggestedGrab([row(1), row(2)], accounts)).toMatchObject({
+    row: { indexerId: 1 },
+    reason: 'Helps towards Elite',
+  });
+  // A goal is no reason to overdraw the buffer, and freeleech still wins.
+  expect(grabScore(row(1), { ...working, bufferGib: 10 })).toBe(-3);
+  expect(suggestedGrab([row(1), row(2, freeleech)], accounts)!.row.indexerId).toBe(2);
 });
 
 it('reads upload pace and new hit and runs from Yata history', () => {

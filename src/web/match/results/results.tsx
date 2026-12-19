@@ -16,7 +16,7 @@ import {
   QuickFilterInput,
   type ActiveFilterPill,
 } from '../search/search-filters';
-import { BestPick, GrabNote, TrackerName, type TrackerAccounts } from './accounts';
+import { BestPick, GoalBadge, GrabNote, TrackerName, type TrackerAccounts } from './accounts';
 import { QuiSearchStatus, QuiTorrentContext, type Presence, type PresenceState } from './qui';
 import {
   GrabButton,
@@ -85,6 +85,11 @@ function ReleaseRowItem({
   const deviationPercent =
     isOutlier && referenceSize ? formatSizeDeviationPercent(row.size, referenceSize) : null;
 
+  // A torrent the client already has is part of the seed size.
+  const alreadyInQui = (quiPresence[quiResultKey(row)] ?? []).some(
+    (match) => match.evidence === 'entry',
+  );
+
   return (
     <div className="release-row">
       <TrackerName
@@ -100,6 +105,7 @@ function ReleaseRowItem({
         <span className="release-indicators">
           {trashRank && <TrashBadge rank={trashRank} />}
           {suggestion && <BestPick reason={suggestion} />}
+          {!alreadyInQui && <GoalBadge row={row} account={account} />}
           <QuiTorrentContext rows={[row]} matches={quiPresence} trackerOnly />
         </span>
       </span>

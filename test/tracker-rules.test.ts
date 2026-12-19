@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { rulesForSite } from '../src/domain/tracker-rules/lookup';
 import { trackerRulesSnapshot } from '../src/domain/tracker-rules/rules.generated';
-import { formatSeedTime, minSeedHours } from '../src/domain/tracker-rules/tracker-rules';
+import {
+  formatSeedTime,
+  minSeedHours,
+  rankStanding,
+} from '../src/domain/tracker-rules/tracker-rules';
 
 const GIB = 1024 ** 3;
 
@@ -30,6 +34,25 @@ it('formats seed time without understating it', () => {
   expect(formatSeedTime(80)).toBe('80 hours');
   expect(formatSeedTime(120)).toBe('5 days');
   expect(formatSeedTime(170.2)).toBe('8 days');
+});
+
+it('finds the held rank and the next one on its track', () => {
+  const ranks = [
+    { name: 'User' },
+    { name: 'Power User', minRatio: 0.8 },
+    { name: 'Seeder', track: 'Seeder', minRatio: 0.5 },
+    { name: 'Elite', minRatio: 1 },
+  ];
+  const names = (group?: string) => {
+    const { current, next } = rankStanding({ ranks }, group);
+    return [current?.name, next?.name];
+  };
+  expect(names('power user')).toEqual(['Power User', 'Elite']);
+  expect(names('Seeder')).toEqual(['Seeder', undefined]);
+  expect(names('Elite')).toEqual(['Elite', undefined]);
+  expect(names('Staff')).toEqual([undefined, undefined]);
+  expect(names(undefined)).toEqual([undefined, undefined]);
+  expect(rankStanding(undefined, 'User')).toEqual({});
 });
 
 it('finds bundled rules by hostname', () => {

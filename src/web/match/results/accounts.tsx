@@ -10,6 +10,7 @@ import {
 import {
   accountProblem,
   formatGib,
+  goalProgress,
   grabImpact,
   grabNote,
   hitAndRunNote,
@@ -83,6 +84,14 @@ function accountDetails(account: TrackerAccount, rules?: TrackerRules): Detail[]
       label: 'Buffer',
       value: account.bufferGib === undefined ? '' : formatGib(account.bufferGib),
     },
+    {
+      label: 'Seed size',
+      value: account.seedSizeGib === undefined ? '' : formatGib(account.seedSizeGib),
+    },
+    {
+      label: account.goal ? `${account.goal.rank} needs` : '',
+      value: account.goal ? formatGib(account.goal.seedSizeGib) : '',
+    },
     { label: 'Seeding', value: account.seeding?.toLocaleString() ?? '' },
     {
       label: 'Hit and runs',
@@ -123,6 +132,11 @@ function grabDetails(
       value: impact?.bufferAfterGib === undefined ? '' : formatGib(impact.bufferAfterGib),
       tone: impact?.overBuffer ? ('danger' as const) : undefined,
     },
+    ...[impact?.belowRank, impact?.belowNextRank].map((rank) => ({
+      label: rank ? `${rank.name} needs` : '',
+      value: rank ? `${rank.minRatio} ratio` : '',
+      tone: 'warning' as const,
+    })),
     {
       label: 'Earned back in',
       value: impact?.recoveryDays === undefined ? '' : formatDays(impact.recoveryDays),
@@ -261,6 +275,19 @@ export function GrabNote({
 }) {
   const note = grabNote(account, row.size, isFreeleech(row), rules);
   return note && <small className={`grab-note is-${note.tone}`}>{note.text}</small>;
+}
+
+/** Marks a release that moves the account towards its seed size goal. */
+export function GoalBadge({ row, account }: { row: Result; account?: TrackerAccount }) {
+  const progress = goalProgress(account, row.size);
+  return (
+    progress && (
+      <span className="goal-badge" title={progress.detail}>
+        <img src="/icons/yata.svg" width={14} height={14} alt="" />
+        {progress.text}
+      </span>
+    )
+  );
 }
 
 export function BestPick({ reason }: { reason: string }) {

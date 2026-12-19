@@ -80,6 +80,7 @@ export function parseYataSummary(data: any): YataTracker[] {
         downloadedGib: number(row.downloaded_gib),
         bufferGib: number(row.buffer_gib),
         seeding: count(row.seeding),
+        seedSizeGib: number(row.seed_size_gib),
         bonusPoints: number(row.bonus_points),
         hitAndRuns: count(row.hit_and_runs),
         warnings: count(row.warnings),

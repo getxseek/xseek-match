@@ -15,7 +15,7 @@ xseek match searches your Prowlarr indexers all at once, groups matching release
 - **Release matching**: Instead of relying on exact release names, results are matched by their parsed metadata, even if a tracker renames an upload.
 - **Preferred grabs**: Got a favourite tracker, one you're working towards or one with better bonuses, set it as a favourite.
 - **Sonarr & Radarr integration**: Pulls title aliases and scene numbering directly from your *arr instances to broaden search coverage.
-- **Grab costs and seed times**: Connect Yata to see what each grab does to your ratio and buffer, and get pointed at the best copy. Tracker seed times show without it.
+- **Grab costs and seed times**: Connect Yata to see what each grab does to your ratio and buffer, which ones help you towards a rank, and which copy is best. Tracker seed times show without it.
 - **qui integration**: Connect your `qui` instance to highlight releases you already have in your client, never duplicate grab again!
 - **API**: Search your trackers and look up titles from your own scripts and tools, with scoped keys you can revoke at any time.
 - **Single sign-on**: Sign in with Pocket ID or any standard OpenID Connect provider. Your password keeps working as a fallback.

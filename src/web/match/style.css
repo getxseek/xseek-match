@@ -2748,6 +2748,7 @@ html {
 }
 .release-row .grab-note {
   display: block;
+  white-space: normal;
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
@@ -2755,6 +2756,15 @@ html {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
+  /* The badge is too wide to share a line with the title here. */
+  .release-row .original-title:has(.goal-badge) {
+    flex-wrap: wrap;
+  }
+  .original-title:has(.goal-badge) .release-indicators {
+    flex-wrap: wrap;
+    margin-left: 0;
+    padding-left: 0;
+  }
   .release-row .grab-note {
     display: inline;
     margin-left: 10px;
@@ -2771,6 +2781,36 @@ html {
 .release-row .grab-note.is-danger,
 .account-card .is-danger {
   color: var(--danger-text);
+}
+.goal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--info) 12%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.indexer-goal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gray-99);
+}
+.indexer-goal select {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--gray-33);
+  border-radius: 6px;
+  background: var(--gray-11);
+  color: var(--foreground);
+  font: inherit;
 }
 .best-pick {
   display: inline-flex;

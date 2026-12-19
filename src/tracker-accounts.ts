@@ -12,6 +12,7 @@ export type TrackerAccount = {
   downloadedGib?: number;
   bufferGib?: number;
   seeding?: number;
+  seedSizeGib?: number;
   bonusPoints?: number;
   hitAndRuns?: number;
   /** Hit and runs added in the last week. Unset when Yata has no history to tell. */
@@ -20,11 +21,17 @@ export type TrackerAccount = {
   uploadGibPerDay?: number;
   warnings?: number;
   updatedAt: number;
+  /** The rank to build seed size for. */
+  goal?: { rank: string; seedSizeGib: number };
   target?: { met: number; total: number; remaining: number };
 };
 
 import { isFreeleech, type Result } from './domain/matching/group.js';
-import type { TrackerRules } from './domain/tracker-rules/tracker-rules.js';
+import {
+  rankStanding,
+  type TrackerRank,
+  type TrackerRules,
+} from './domain/tracker-rules/tracker-rules.js';
 
 const GIB = 1024 ** 3;
 
@@ -40,6 +47,50 @@ export function trackerHost(value: string): string | null {
   }
 }
 
+/** Saved per tracker when the owner wants no goal there. No saved value means the next rank. */
+export const NO_GOAL = 'none';
+
+/**
+ * The rank an account is building seed size for: the chosen one, or the next one up. Undefined once
+ * it's big enough, or when the rank doesn't count seed size.
+ */
+export function seedGoal(
+  account: TrackerAccount,
+  rules: TrackerRules | undefined,
+  choice?: string,
+): TrackerAccount['goal'] {
+  if (choice === NO_GOAL || account.seedSizeGib === undefined) return undefined;
+  const chosen = rules?.ranks?.find((rank) => rank.name === choice);
+  const rank = chosen ?? rankStanding(rules, account.group).next;
+  if (!rank?.minSeedSizeGib || rank.minSeedSizeGib <= account.seedSizeGib) return undefined;
+  return { rank: rank.name, seedSizeGib: rank.minSeedSizeGib };
+}
+
+/** A grab adding less than this share of what a goal still needs isn't worth pointing out. */
+const MIN_GOAL_SHARE = 0.01;
+
+type GoalProgress = { text: string; detail: string };
+
+/** How seeding a release moves the account towards its goal, or null when it barely does. */
+export function goalProgress(
+  account: TrackerAccount | undefined,
+  sizeBytes: number,
+): GoalProgress | null {
+  const goal = account?.goal;
+  const seeding = account?.seedSizeGib;
+  if (!goal || seeding === undefined) return null;
+  const sizeGib = sizeBytes / GIB;
+  const missing = goal.seedSizeGib - seeding;
+  if (!(sizeGib > 0) || sizeGib < missing * MIN_GOAL_SHARE) return null;
+  return {
+    text:
+      sizeGib >= missing
+        ? `Reaches ${goal.rank} seed size`
+        : `+${formatGib(sizeGib)} to ${goal.rank}`,
+    detail: `Seeding ${formatGib(seeding)} of ${formatGib(goal.seedSizeGib)}`,
+  };
+}
+
 /** A grab that leaves the ratio at or above this isn't worth mentioning. */
 const COMFORTABLE_RATIO = 2;
 
@@ -50,6 +101,10 @@ export type GrabImpact = {
   overBuffer: boolean;
   /** The tracker's minimum ratio, when the grab would leave the account under it. */
   belowMinimum?: number;
+  /** The held rank, when the grab would take the ratio from meeting what it asks to under it. */
+  belowRank?: TrackerRank;
+  /** The same for the next rank up. */
+  belowNextRank?: TrackerRank;
   /** Days of usual upload it takes to earn the download back. */
   recoveryDays?: number;
 };
@@ -69,15 +124,27 @@ export function grabImpact(
     ? account.uploadedGib! / (account.downloadedGib! + sizeGib)
     : undefined;
   const minimum = rules?.minRatio;
+  const { current, next } = rankStanding(rules, account.group);
+  const ratioBefore = account.ratio;
+  const dropsUnder = (rank: TrackerRank | undefined) =>
+    rank?.minRatio !== undefined &&
+    ratioBefore !== undefined &&
+    ratioAfter !== undefined &&
+    ratioBefore >= rank.minRatio &&
+    ratioAfter < rank.minRatio
+      ? rank
+      : undefined;
   return {
     bufferAfterGib,
-    ratioBefore: account.ratio,
+    ratioBefore,
     ratioAfter,
     overBuffer: bufferAfterGib !== undefined && bufferAfterGib < 0,
     belowMinimum:
       minimum !== undefined && ratioAfter !== undefined && ratioAfter < minimum
         ? minimum
         : undefined,
+    belowRank: dropsUnder(current),
+    belowNextRank: dropsUnder(next),
     recoveryDays: account.uploadGibPerDay ? sizeGib / account.uploadGibPerDay : undefined,
   };
 }
@@ -95,6 +162,15 @@ export function grabRisks(impact: GrabImpact | null | undefined): string[] {
     impact.belowMinimum !== undefined && `Below ${impact.belowMinimum} minimum`,
     impact.overBuffer && `Over buffer by ${formatGib(-impact.bufferAfterGib!)}`,
   ].filter((risk): risk is string => !!risk);
+}
+
+/**
+ * The held rank's ratio, when a grab goes under it. Not a certain demotion: the ratio is what it
+ * takes to reach the rank, and some trackers never take one away.
+ */
+export function rankNote(impact: GrabImpact | null | undefined): string | null {
+  const rank = impact?.belowRank;
+  return rank ? `Below ${rank.name}'s ${rank.minRatio} ratio` : null;
 }
 
 /**
@@ -125,6 +201,8 @@ export function grabNote(
   const impact = grabImpact(account, sizeBytes, freeleech, rules);
   const [risk] = grabRisks(impact);
   if (risk) return { tone: 'danger', text: risk };
+  const rank = rankNote(impact);
+  if (rank) return { tone: 'warning', text: rank };
   const hitAndRuns = hitAndRunNote(account, rules);
   if (hitAndRuns) return { tone: 'warning', text: hitAndRuns };
 
@@ -149,7 +227,10 @@ export function grabScore(
   const freeleech = isFreeleech(row);
   let score = 0;
   if (freeleech) score += 2;
-  if (grabRisks(grabImpact(account, row.size, freeleech, rules)).length) score -= 3;
+  const impact = grabImpact(account, row.size, freeleech, rules);
+  if (grabRisks(impact).length) score -= 3;
+  else if (goalProgress(account, row.size)) score += 1;
+  if (rankNote(impact)) score -= 1;
   if (row.seeders === 0) score -= 3;
   if (hitAndRunNote(account, rules)) score -= 1;
   if (account.status === 'error') score -= 1;
@@ -157,8 +238,8 @@ export function grabScore(
 }
 
 /**
- * The row to suggest in a release group: the only freeleech copy, or the only one without a
- * drawback. Null when no row stands out.
+ * The row to suggest in a release group: the one freeleech copy, the one that helps a goal, or the
+ * only one without a drawback. Null when no row stands out.
  */
 export function suggestedGrab<T extends Result>(
   rows: T[],
@@ -176,7 +257,11 @@ export function suggestedGrab<T extends Result>(
   if (!accounts[best.row.indexerId]) return null;
   return {
     row: best.row,
-    reason: isFreeleech(best.row) ? 'Freeleech' : 'The only copy without a drawback',
+    reason: isFreeleech(best.row)
+      ? 'Freeleech'
+      : best.score > 0
+        ? `Helps towards ${accounts[best.row.indexerId]!.goal!.rank}`
+        : 'The only copy without a drawback',
   };
 }
 
