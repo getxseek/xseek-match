@@ -1,5 +1,5 @@
 import { Award } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isFreeleech, type Result } from '../../../domain/matching/group';
 import {
@@ -71,7 +71,13 @@ function formatDays(days: number): string {
   return `About ${whole} day${whole === 1 ? '' : 's'}`;
 }
 
-type Detail = { label: string; value: string; tone?: GrabNoteType['tone'] };
+type Detail = {
+  label: string;
+  value: string;
+  tone?: GrabNoteType['tone'] | 'goal';
+  /** Shares of a goal, as percentages: what's there now and what the grab adds. */
+  progress?: { now: number; added: number };
+};
 
 /** "920.0 → 861.9 GiB", or an empty string when the rounded value stays the same. */
 function formatChange(before: string | undefined, after: string): string {
@@ -89,14 +95,25 @@ function grabDetails(
 ): Detail[] {
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
   const goal = goalProgress(account, row.size) ? account?.goal : undefined;
+  const goalShare = goal ? (account!.seedSizeGib! / goal.seedSizeGib) * 100 : 0;
   return [
+    {
+      label: 'Freeleech',
+      value: account && isFreeleech(row) ? 'No ratio cost' : '',
+      tone: 'free' as const,
+    },
     {
       label: 'Ratio',
       value:
         impact?.ratioAfter === undefined
           ? ''
           : formatChange(impact.ratioBefore?.toFixed(2), impact.ratioAfter.toFixed(2)),
-      tone: impact?.belowMinimum === undefined ? undefined : ('danger' as const),
+      tone:
+        impact?.belowMinimum !== undefined
+          ? ('danger' as const)
+          : impact?.belowRank
+            ? ('warning' as const)
+            : undefined,
     },
     {
       label: 'Minimum ratio',
@@ -130,10 +147,16 @@ function grabDetails(
             formatGib(account!.seedSizeGib! + row.size / GIB),
           )
         : '',
+      tone: 'free' as const,
     },
     {
       label: goal ? `${goal.rank} needs` : '',
       value: goal ? formatGib(goal.seedSizeGib) : '',
+      tone: 'goal' as const,
+      progress: goal && {
+        now: goalShare,
+        added: Math.min(100 - goalShare, (row.size / GIB / goal.seedSizeGib) * 100),
+      },
     },
     {
       label: 'Hit and runs',
@@ -191,12 +214,26 @@ function moreDetails(
 }
 
 function DetailList({ details }: { details: Detail[] }) {
-  return details.map(({ label, value, tone }) => (
-    <span className="account-card-row" key={label}>
-      <span>{label}</span>
-      <span className={tone ? `is-${tone}` : undefined}>{value}</span>
-    </span>
-  ));
+  return details.map(({ label, value, tone, progress }) => {
+    const arrow = value.indexOf('→') + 1;
+    return (
+      <Fragment key={label}>
+        <span className="account-card-row">
+          <span>{label}</span>
+          <span className={tone ? `is-${tone}` : undefined}>
+            {arrow > 0 && <span className="account-card-before">{value.slice(0, arrow)}</span>}
+            {value.slice(arrow)}
+          </span>
+        </span>
+        {progress && (
+          <span className="account-card-progress" aria-hidden="true">
+            <span style={{ width: `${progress.now}%` }} />
+            <span style={{ width: `${progress.added}%` }} />
+          </span>
+        )}
+      </Fragment>
+    );
+  });
 }
 
 type TrackerNameProps = {

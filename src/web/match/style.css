@@ -2771,6 +2771,7 @@ html {
   }
 }
 .release-row .grab-note.is-free,
+.account-card .is-free,
 .best-pick {
   color: var(--positive-text);
 }
@@ -2855,6 +2856,29 @@ html {
 .account-card-row > span:last-child:not([class]) {
   color: var(--foreground);
 }
+.account-card .is-goal,
+.account-card-note button {
+  color: color-mix(in srgb, var(--info) 70%, var(--foreground));
+}
+.account-card-before {
+  color: var(--gray-99);
+}
+.account-card-progress {
+  display: flex;
+  gap: 1px;
+  height: 4px;
+  margin: 3px 0 5px;
+  border-radius: 99px;
+  background: var(--gray-28);
+  overflow: hidden;
+}
+.account-card-progress > span {
+  background: var(--info);
+}
+.account-card-progress > span + span {
+  min-width: 3px;
+  background: var(--positive-text);
+}
 .account-card-more {
   margin-top: 8px;
   padding-top: 8px;
@@ -2866,7 +2890,6 @@ html {
   border: 0;
   border-radius: 4px;
   background: none;
-  color: var(--foreground);
   font: inherit;
   cursor: pointer;
 }

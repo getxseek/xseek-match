@@ -1041,10 +1041,13 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   if (!(await releaseRows.first().isVisible()))
     await page.locator('.release-group summary').first().click();
   await expect(page.locator('.goal-badge')).toHaveText('+60.0 GiB to Archivist');
-  // Freeleech leaves ratio and buffer alone, so the card only has the goal.
+  // Freeleech leaves ratio and buffer alone, so the card only has that and the goal.
   await releaseRows.first().getByRole('button', { name: 'Tracker 2' }).click();
   await expect(card).toContainText('Seed size1.00 → 1.06 TiB');
   await expect(card).toContainText('Archivist needs2.00 TiB');
+  await expect(card).toContainText('FreeleechNo ratio cost');
+  const goalScan = await new AxeBuilder({ page }).include('.account-card').analyze();
+  expect(goalScan.violations).toEqual([]);
   await expect(card).not.toContainText('Ratio');
   await expect(card).not.toContainText('Buffer');
   await page.keyboard.press('Escape');
