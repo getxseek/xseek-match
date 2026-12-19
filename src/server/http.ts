@@ -80,17 +80,23 @@ export function createApp(
   });
   const routes = new Map<string, Handler>();
 
-  const closeApi = installApi(
-    {
-      use: (path, handler) => {
-        routes.set(path, handler);
+  let closeApi: () => Promise<void>;
+  try {
+    closeApi = installApi(
+      {
+        use: (path, handler) => {
+          routes.set(path, handler);
+        },
       },
-    },
-    env,
-    dataDir,
-    true,
-    upstream,
-  );
+      env,
+      dataDir,
+      true,
+      upstream,
+    );
+  } catch (error) {
+    auth.close();
+    throw error;
+  }
 
   const staticRoot = resolve(staticDir);
 
