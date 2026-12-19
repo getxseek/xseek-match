@@ -1,4 +1,4 @@
-import { Award } from 'lucide-react';
+import { Award, ChevronDown } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isFreeleech, type Result } from '../../../domain/matching/group';
@@ -392,6 +392,7 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
                     <button
                       ref={toggle}
                       type="button"
+                      aria-label={expanded ? 'Less' : 'More'}
                       aria-expanded={expanded}
                       aria-controls={expanded ? `${id}-more` : undefined}
                       onClick={() => setExpanded(!expanded)}
@@ -404,7 +405,7 @@ export function TrackerName({ row, name, icon, account, rules }: TrackerNameProp
                         if (!event.shiftKey) close();
                       }}
                     >
-                      {expanded ? 'Less' : 'More'}
+                      <ChevronDown size={16} aria-hidden="true" />
                     </button>
                   )}
                 </span>

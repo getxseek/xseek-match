@@ -2856,8 +2856,7 @@ html {
 .account-card-row > span:last-child:not([class]) {
   color: var(--foreground);
 }
-.account-card .is-goal,
-.account-card-note button {
+.account-card .is-goal {
   color: color-mix(in srgb, var(--info) 70%, var(--foreground));
 }
 .account-card-before {
@@ -2885,21 +2884,30 @@ html {
   border-top: 1px solid var(--gray-28);
 }
 .account-card-note button {
-  padding: 0 6px;
-  margin-right: -6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px -5px -2px 0;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: none;
-  font: inherit;
+  color: var(--gray-aa);
   cursor: pointer;
 }
 .account-card-note button:hover {
   background: var(--gray-28);
+  color: var(--foreground);
+}
+.account-card-note button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 @media (pointer: coarse) {
   .account-card-note button {
-    padding: 8px 12px;
-    margin: -8px -12px -8px 0;
+    width: 40px;
+    height: 40px;
+    margin: -10px -13px -10px 0;
   }
 }
 .account-card-note {
