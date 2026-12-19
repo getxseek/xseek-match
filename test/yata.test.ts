@@ -45,7 +45,6 @@ const summary = {
       buffer_gib: 512,
       seeding: 421,
       seed_size_gib: 900,
-      hit_and_runs: 0,
       updated_at: 1783958100,
       api_key: 'never-copied',
     },
@@ -123,7 +122,7 @@ it('parses Yata trackers defensively and joins them to indexers by hostname', ()
     'Yata',
     trackers,
     targets,
-    new Map([['71bf71f14e7e02c3', { newHitAndRuns: 1 }]]),
+    new Map([['71bf71f14e7e02c3', { uploadGibPerDay: 5 }]]),
     indexers,
   );
   expect(joined.accounts.map((row) => [row.indexerId, row.name])).toEqual([
@@ -131,8 +130,8 @@ it('parses Yata trackers defensively and joins them to indexers by hostname', ()
     [2, 'TrackerBeta'],
   ]);
   expect(joined.accounts[0]!.target).toEqual({ met: 4, total: 6, remaining: 2 });
-  expect(joined.accounts[0]!.newHitAndRuns).toBe(1);
-  expect(joined.accounts[1]!.newHitAndRuns).toBeUndefined();
+  expect(joined.accounts[0]!.uploadGibPerDay).toBe(5);
+  expect(joined.accounts[1]!.uploadGibPerDay).toBeUndefined();
   expect(joined.unmatched).toEqual([{ connection: 'Yata', name: 'Not in Prowlarr' }]);
   expect(trackerHost('https://WWW.Example.org./path')).toBe('example.org');
 });
@@ -185,7 +184,7 @@ it('reads accounts through a Yata connection with a bearer token and caches the 
     // Highlights 404s on this server, so there are no targets rather than a failure.
     expect(first.accounts[0]!.target).toBeUndefined();
     // The token has no History access either, which only leaves the trends out.
-    expect(first.accounts[0]!.newHitAndRuns).toBeUndefined();
+    expect(first.accounts[0]!.uploadGibPerDay).toBeUndefined();
     expect(first.failed).toEqual([]);
 
     const requests = seen.length;
@@ -259,12 +258,6 @@ it('names the one thing worth knowing about a grab', () => {
   expect(note({ ratio: 10304.88, uploadedGib: 41219.5, downloadedGib: 4, bufferGib: 41215 })).toBe(
     undefined,
   );
-
-  // A lifetime count only matters while it rises; a current one whenever it is above zero.
-  expect(note({ hitAndRuns: 4, newHitAndRuns: 0 })).toBe('Ratio 1.50 → 1.15');
-  expect(note({ hitAndRuns: 4 })).toBe('Ratio 1.50 → 1.15');
-  expect(note({ hitAndRuns: 4, newHitAndRuns: 1 })).toBe('1 new hit and run');
-  expect(note({ hitAndRuns: 2 }, { hitAndRunsAreCurrent: true })).toBe('2 open hit and runs');
 });
 
 it('warns when a grab goes under the ratio a rank asks for', () => {
@@ -275,7 +268,7 @@ it('warns when a grab goes under the ratio a rank asks for', () => {
       { name: 'Elite', minRatio: 1.4 },
     ],
   };
-  const held = account({ group: 'Power User', hitAndRuns: 1, newHitAndRuns: 1 });
+  const held = account({ group: 'Power User' });
   expect(grabNote(held, 30 * GIB, false, rules)).toEqual({
     tone: 'warning',
     text: 'Below 1.2 rank ratio',
@@ -322,7 +315,7 @@ it('points out grabs that move an account towards its seed size goal', () => {
   expect(suggestedGrab([row(1), row(2, freeleech)], accounts)!.row.indexerId).toBe(2);
 });
 
-it('reads upload pace and new hit and runs from Yata history', () => {
+it('reads upload pace from Yata history', () => {
   const day = 24 * 60 * 60;
   const now = 1_800_000_000;
   const series = (tracker_id: string, field: string, points: unknown[]) => ({
@@ -330,27 +323,21 @@ it('reads upload pace and new hit and runs from Yata history', () => {
     field,
     points,
   });
-  const trends = parseYataHistory(
-    {
-      series: [
-        series('a', 'uploaded', [[now - 10 * day, 100], ['bad'], [now, 200]]),
-        series('a', 'hit_and_runs', [
-          [now - 10 * day, 2],
-          [now - 8 * day, 3],
-          [now - day, 4],
-        ]),
-        series('b', 'uploaded', [
-          [now - day, 100],
-          [now, 200],
-        ]),
-        series('b', 'hit_and_runs', [[now - 10 * day, 5]]),
-        { field: 'uploaded' },
-      ],
-    },
-    now,
-  );
-  expect(trends.get('a')).toEqual({ uploadGibPerDay: 10, newHitAndRuns: 1 });
-  expect(trends.get('b')).toEqual({ newHitAndRuns: 0 });
+  const trends = parseYataHistory({
+    series: [
+      series('a', 'uploaded', [[now - 10 * day, 100], ['bad'], [now, 200]]),
+      series('a', 'downloaded', [
+        [now - 10 * day, 0],
+        [now, 900],
+      ]),
+      series('b', 'uploaded', [
+        [now - day, 100],
+        [now, 200],
+      ]),
+      { field: 'uploaded' },
+    ],
+  });
+  expect([...trends]).toEqual([['a', { uploadGibPerDay: 10 }]]);
   expect(parseYataHistory({ error: 'x' }).size).toBe(0);
   expect(grabImpact(account({ uploadGibPerDay: 10 }), 60 * GIB, false)!.recoveryDays).toBe(6);
 });

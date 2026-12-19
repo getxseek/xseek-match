@@ -5,7 +5,7 @@ All notable changes to xseek match will be documented in this file.
 ## Unreleased
 
 ### Results
-- Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio, new hit and runs or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
+- Each row shows what the grab costs under its size: freeleech, below the tracker's minimum ratio, over buffer, below your rank's ratio or the ratio change. Costs need a Yata connection; a grab that costs little shows nothing.
 - Hover, focus or tap a tracker name, or its Yata icon, for the numbers: your ratio and buffer before and after, and the tracker's seed time. It also says when the grab would leave you under the next rank's ratio. The arrow unfolds the rest of your account and the tracker's rules.
 - Seed times are worked out from the release's name and size where the rules depend on them. The rules come from Yata's tracker definitions and are bundled, so this works without Yata.
 - A Yata icon with green chevrons marks releases that move you towards a rank's seed size. It aims at your next rank; pick another one or turn it off per tracker in **Settings → Indexers**.
@@ -13,10 +13,8 @@ All notable changes to xseek match will be documented in this file.
 
 ### Changed
 - Grab mode also asks for confirmation when a grab would take you below the tracker's minimum ratio.
+- Hit and runs no longer show or affect the order, since a grab doesn't change them. Yata still lists them.
 - Trackers you're working towards a promotion on no longer rank higher, since a grab may not help with what's left.
-
-### Fixed
-- Old hit and runs no longer warn forever or rank a tracker lower. Only new ones from the last week count, or open ones on trackers that report those. This needs **History** access on the Yata token, which is on by default.
 
 ## 0.4.0 - 2026-12-19
 

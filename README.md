@@ -152,7 +152,7 @@ Add Sonarr, Radarr, qui and Yata under **Settings → Integrations**. You can ad
 | --- | --- |
 | Sonarr / Radarr | Title suggestions, posters and aliases for *Enrich* |
 | qui | Marking results you already have in your torrent client, and receiving grabs if you turn on Grab mode |
-| Yata | What each grab costs you, and your ratio, buffer, hit and runs and promotion progress on each tracker. The token needs Summary, Highlights and History access |
+| Yata | What each grab costs you, and your ratio, buffer and promotion progress on each tracker. The token needs Summary, Highlights and History access |
 
 These calls are read-only, except that Grab mode (off by default) can add torrents to qui. API keys stay on the server and are never sent back to the browser. They're stored unencrypted unless you set `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` (see [`.env.example`](.env.example)), so without one, treat the data volume and its backups like credentials.
 

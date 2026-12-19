@@ -7,7 +7,7 @@ export type TrackerRank = {
   minSeedSizeGib?: number;
 };
 
-/** A tracker's ratio, seeding and hit and run rules, as recorded in Yata's tracker definitions. */
+/** A tracker's ratio and seeding rules, as recorded in Yata's tracker definitions. */
 export type TrackerRules = {
   minRatio?: number;
   /** Downloads don't count against a ratio here. */
@@ -22,8 +22,6 @@ export type TrackerRules = {
   maxSeedDays?: number;
   /** Torrent ratio that ends the seeding requirement early. */
   seedExemptRatio?: number;
-  /** The hit and run count only holds open ones, so any above zero needs attention. */
-  hitAndRunsAreCurrent?: boolean;
   /** Lowest first on each track. Left out when no rank asks for a ratio or seed size. */
   ranks?: TrackerRank[];
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Regenerates src/domain/tracker-rules/rules.generated.ts from Yata's tracker definitions (GPL-3.0):
-// each tracker's hostnames with its ratio, seeding and hit and run rules and its ranks' ratios and seed sizes.
+// each tracker's hostnames with its ratio and seeding rules and its ranks' ratios and seed sizes.
 // Usage: node scripts/update-tracker-rules.mjs [path-to-yata-checkout]
 // Without a path it clones https://github.com/Yata-Dash/Yata-Dash into a temp folder.
 import { execFileSync } from 'node:child_process';
@@ -78,7 +78,6 @@ try {
       if (typeof value !== 'number' || !(value > 0)) throw new Error(`${file}: bad ${from}`);
       rules[to] = value;
     }
-    if (source.hit_and_runs_are_current === true) rules.hitAndRunsAreCurrent = true;
     // Yata has no field for this, only the note that starts with it.
     if (/^ratioless\b/i.test(source.note ?? '')) rules.ratioless = true;
     const ranks = (def.groups ?? [])

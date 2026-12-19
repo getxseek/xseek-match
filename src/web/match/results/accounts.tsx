@@ -22,7 +22,6 @@ import {
   goalNote,
   grabImpact,
   grabNote,
-  hitAndRunNote,
   refreshedAgo,
   type GrabNote as GrabNoteType,
   type TrackerAccount,
@@ -175,14 +174,6 @@ function grabDetails(
         : '',
     },
     {
-      label: 'Hit and runs',
-      value:
-        account && hitAndRunNote(account, rules)
-          ? `${account.hitAndRuns}${rules?.hitAndRunsAreCurrent ? '' : ` (${account.newHitAndRuns} new)`}`
-          : '',
-      tone: 'warning' as const,
-    },
-    {
       label: 'Warnings',
       value: account?.warnings ? String(account.warnings) : '',
       tone: 'warning' as const,
@@ -212,7 +203,6 @@ function moreDetails(
       value: gib(account?.goal?.seedSizeGib),
     },
     { label: 'Seeding', value: account?.seeding?.toLocaleString() ?? '' },
-    { label: 'Hit and runs', value: account?.hitAndRuns?.toLocaleString() ?? '' },
     {
       label: 'Promotion',
       value: account?.target ? `${account.target.met} of ${account.target.total} met` : '',

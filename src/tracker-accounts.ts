@@ -14,9 +14,6 @@ export type TrackerAccount = {
   seeding?: number;
   seedSizeGib?: number;
   bonusPoints?: number;
-  hitAndRuns?: number;
-  /** Hit and runs added in the last week. Unset when Yata has no history to tell. */
-  newHitAndRuns?: number;
   /** Average upload over the last two weeks. */
   uploadGibPerDay?: number;
   warnings?: number;
@@ -156,20 +153,6 @@ export function grabRisks(impact: GrabImpact | null | undefined): string[] {
   ].filter((risk): risk is string => !!risk);
 }
 
-/**
- * Hit and runs that need attention now. Most trackers never lower the count, so a total alone
- * could be years old and long served.
- */
-export function hitAndRunNote(
-  account: TrackerAccount | undefined,
-  rules?: TrackerRules,
-): string | null {
-  const open = rules?.hitAndRunsAreCurrent;
-  const count = (open ? account?.hitAndRuns : account?.newHitAndRuns) ?? 0;
-  if (!count) return null;
-  return `${count} ${open ? 'open' : 'new'} hit and run${count === 1 ? '' : 's'}`;
-}
-
 export type GrabNote = { tone: 'free' | 'danger' | 'warning' | 'muted'; text: string };
 
 /** The one thing worth knowing about a grab before making it, or null when it costs little. */
@@ -188,8 +171,6 @@ export function grabNote(
   if (impact?.belowRank) {
     return { tone: 'warning', text: `Below ${impact.belowRank.minRatio} rank ratio` };
   }
-  const hitAndRuns = hitAndRunNote(account, rules);
-  if (hitAndRuns) return { tone: 'warning', text: hitAndRuns };
 
   const before = impact?.ratioBefore?.toFixed(2);
   const after = impact?.ratioAfter?.toFixed(2);
@@ -217,7 +198,6 @@ export function grabScore(
   else if (goalNote(account, row.size)) score += 1;
   if (impact?.belowRank) score -= 1;
   if (row.seeders === 0) score -= 3;
-  if (hitAndRunNote(account, rules)) score -= 1;
   if (account.status === 'error') score -= 1;
   return score;
 }
