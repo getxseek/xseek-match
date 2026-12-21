@@ -28,10 +28,10 @@
     "format": "prettier --write \"src/server/**/*.ts\" \"src/contracts/**/*.ts\" \"src/domain/**/*.ts\" \"src/parser/**/*.ts\" \"src/web/**/*.{tsx,ts,css}\" \"test/**/*.{ts,tsx}\" src/search-history.ts src/search-input.ts src/qui-result.ts src/tracker-accounts.ts src/tracker-entry.ts src/integration-capabilities.ts src/version.ts playwright.config.ts vite.config.ts vitest.config.ts \"scripts/*.{mjs,ts}\""
   },
   "dependencies": {
-    "argon2": "^0.45.2",
+    "argon2": "^0.45.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.87.0",
+    "lucide-react": "^1.94.0",
     "openid-client": "6.9.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -39,16 +39,16 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^25.9.12",
-    "@types/react": "^19.3.3",
+    "@types/node": "^25.9.13",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.3.1",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
