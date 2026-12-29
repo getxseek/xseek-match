@@ -33,9 +33,12 @@ To write the notes yourself, create a draft release for the tag before it is pus
 | --- | --- |
 | `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest`, `sha-<commit>` |
 | `v0.2.3` | `0.2.3`, `0.2`, `latest`, `sha-<commit>` |
-| `v1.3.0-rc.1` | `1.3.0-rc.1`, `sha-<commit>` |
+| `v1.3.0-rc.1` | `1.3.0-rc.1`, `next`, `sha-<commit>` |
+| Push to `main` | `edge`, `sha-<commit>` |
 
-`latest` only moves forward: a patch for an older line doesn't take it.
+`latest` only moves forward: a patch for an older line doesn't take it. `next` moves only to a release candidate newer than every other version, so it stays there after the stable release.
+
+The [Edge workflow](../.github/workflows/edge.yml) publishes `edge` after CI passes on `main`. It skips a commit that is no longer the newest.
 
 ## If a release fails part-way
 

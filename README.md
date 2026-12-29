@@ -180,6 +180,7 @@ Failed sign-ins are rate-limited: 10 failures from one address, or 60 in total w
   ```bash
   docker compose pull && docker compose up -d
   ```
+  To test changes before a release, set the image tag in `compose.yaml` to `edge` (newest commit on `main`) or `next` (latest release candidate). Back up first: going back to `latest` may not work after a database change.
 * **Baremetal:**
   ```bash
   git pull
