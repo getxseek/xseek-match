@@ -2,6 +2,22 @@
 
 All notable changes to xseek match will be documented in this file.
 
+## Unreleased
+
+### Fixed
+- Retrying a failed settings save no longer overwrites a newer edit.
+- An edit made as your session expires is saved after you sign in again.
+- A save whose reply was lost is no longer reported as a change in another tab.
+- The save error clears once a retry succeeds.
+- Repeating a search keeps running and sent grabs, so a release isn't sent twice by accident.
+- Sent releases keep showing the client they went to after you change the default grab target.
+- A grab that times out says it may already be sent, and asks before sending again.
+- The sign-in form is no longer invisible when a session expires after onboarding in the same tab.
+- Onboarding no longer says "Saving…" while it discovers indexers.
+- A failed or incomplete qui check is no longer shown as no matches.
+- Testing Prowlarr while the page is still checking it no longer shows a failure.
+- Running the indexer sync task syncs once, and always reaches Prowlarr.
+
 ## 0.5.0 - 2026-12-19
 
 Reworks the Yata integration: results show what a grab does to your account on each tracker, and which ones move you towards a rank.

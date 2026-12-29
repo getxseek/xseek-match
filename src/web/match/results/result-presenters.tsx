@@ -182,10 +182,11 @@ export function IndexerIcon({ src }: { src?: string }) {
   );
 }
 
-export type GrabRowState = {
-  status: 'grabbing' | 'grabbed' | 'error';
-  error?: string;
-};
+type GrabTargetLabel = { kind: 'prowlarr' | 'qui'; label: string };
+/** `unknown`: no usable reply, so the release may or may not have been sent. */
+export type GrabRowState =
+  | { status: 'grabbing' | 'grabbed'; target: GrabTargetLabel }
+  | { status: 'error' | 'unknown'; target: GrabTargetLabel; error: string };
 
 export function grabRowKey(row: Pick<Result, 'indexerId' | 'guid'>): string {
   return `${row.indexerId}:${row.guid}`;
@@ -242,7 +243,7 @@ export function GrabButton({
   const actionVerb = targetKind === 'qui' ? `Grab to ${targetLabel}` : `Grab via ${targetLabel}`;
 
   if (state?.status === 'grabbed') {
-    const sentLabel = `Sent to ${targetLabel}`;
+    const sentLabel = `Sent to ${state.target.label}`;
     return (
       <span className="grab-slot">
         <span
@@ -265,7 +266,7 @@ export function GrabButton({
           className="grab-icon-button is-busy"
           disabled
           aria-busy="true"
-          title={`Grabbing via ${targetLabel}…`}
+          title={`Grabbing via ${state.target.label}…`}
           aria-label={`Grabbing ${row.title} from ${displayName}`}
         >
           <LoaderCircle size={15} className="search-spinner" />
@@ -296,7 +297,8 @@ export function GrabButton({
   const releaseInQui = preferredMatches.length > 0;
   const impact = account && grabImpact(account, row.size, isFreeleech(row), rules);
   const risks = grabRisks(impact);
-  const needsConfirm = risks.length > 0 || releaseInQui;
+  const maybeSent = state?.status === 'unknown';
+  const needsConfirm = risks.length > 0 || releaseInQui || maybeSent;
 
   const warningReasons: string[] = [];
   const warningDetails = [...risks];
@@ -310,9 +312,16 @@ export function GrabButton({
     warningDetails.push(`Same release in qui (${quiSummary})`);
   }
 
+  if (maybeSent) {
+    warningReasons.push('May already be sent');
+    warningDetails.push(`May already be sent to ${state.target.label}`);
+  }
+
   const confirmShortLabel = warningReasons.join(' · ');
   const confirmDetail = warningDetails.join(' · ');
-  const isError = state?.status === 'error';
+  const failure = state?.status === 'error' || state?.status === 'unknown' ? state : undefined;
+  const isError = failure?.status === 'error';
+  const failureText = maybeSent ? 'May already be sent' : failure?.error;
 
   return (
     <span className="grab-slot" ref={slotRef}>
@@ -321,7 +330,7 @@ export function GrabButton({
         className={`grab-icon-button ${isError ? 'is-error' : needsConfirm ? 'is-warning' : ''}`}
         title={
           isError
-            ? `${state.error || 'Grab failed'} · Click to retry`
+            ? `${failure?.error} · Click to retry`
             : confirmDetail
               ? `${actionVerb} · ${confirmDetail}`
               : actionVerb
@@ -368,10 +377,10 @@ export function GrabButton({
         </div>
       )}
 
-      {isError && !confirming && !errorDismissed && (
+      {failure && !confirming && !errorDismissed && (
         <div className="grab-popover is-error" role="alert">
-          <span className="grab-popover-error" title={state.error}>
-            {state.error || 'Grab failed'}
+          <span className="grab-popover-error" title={failure.error}>
+            {failureText}
           </span>
           <button
             type="button"

@@ -542,7 +542,7 @@ export function IntegrationsPanel() {
     prowlarrHost: string | null;
   } | null>(null);
   const [prowlarrResult, setProwlarrResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testingProwlarr, setTestingProwlarr] = useState(false);
+  const prowlarrProbe = useRef<Promise<boolean> | null>(null);
   const [externalLookup, setExternalLookup] = useState<ExternalLookupState | null>(null);
   const [externalPrefEnabled, setExternalPrefEnabled] = useState(
     () => preferences.getItem(externalLookupKey) !== 'false',
@@ -590,9 +590,14 @@ export function IntegrationsPanel() {
     window.dispatchEvent(new Event('integrations-changed'));
   }
 
-  async function testProwlarr(signal?: AbortSignal): Promise<boolean> {
-    if (testingProwlarr && !signal) return false;
-    setTestingProwlarr(true);
+  /** A test started while one is running shares its result. */
+  function testProwlarr(signal?: AbortSignal): Promise<boolean> {
+    return (prowlarrProbe.current ??= probeProwlarr(signal).finally(() => {
+      prowlarrProbe.current = null;
+    }));
+  }
+
+  async function probeProwlarr(signal?: AbortSignal): Promise<boolean> {
     try {
       const response = await authFetch('/api/auth/connection', {
         method: 'POST',
@@ -620,8 +625,6 @@ export function IntegrationsPanel() {
         text: err instanceof Error ? err.message : 'Connection failed.',
       });
       return false;
-    } finally {
-      if (!signal?.aborted) setTestingProwlarr(false);
     }
   }
 

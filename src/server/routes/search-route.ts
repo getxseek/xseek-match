@@ -207,7 +207,10 @@ export function registerSearchRoute(
         );
         sendJson(res, 429, { error: error.message });
       } else if (error instanceof ProwlarrGrabError || error instanceof QuiGrabError) {
-        sendJson(res, error.status, { error: error.message });
+        sendJson(res, error.status, {
+          error: error.message,
+          ...(error.uncertain ? { uncertain: true } : {}),
+        });
       } else {
         sendJson(res, 502, { error: 'Could not grab the release.' });
       }

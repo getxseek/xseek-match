@@ -138,7 +138,6 @@ type IndexersPanelProps = {
   excluded: number[];
   important: number[];
   customNames: Record<string, string>;
-  saveError: string;
   onRefresh: () => void;
   onRenameTracker: (id: number, value: string) => void;
   onToggleImportant: (id: number) => void;
@@ -154,7 +153,6 @@ export function IndexersPanel({
   excluded,
   important,
   customNames,
-  saveError,
   onRefresh,
   onRenameTracker,
   onToggleImportant,
@@ -224,12 +222,6 @@ export function IndexersPanel({
           onChange={(event) => setIndexerFilter(event.target.value)}
         />
       </div>
-
-      {saveError && (
-        <p role="alert" className="match-error">
-          {saveError}
-        </p>
-      )}
 
       <div
         className="indexer-category-filters"
