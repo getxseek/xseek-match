@@ -1,3 +1,4 @@
+import { SelectMenu } from '../../../components/ui/select-menu';
 import {
   BookOpen,
   CircleHelp,
@@ -326,19 +327,20 @@ export function IndexersPanel({
                     {goalRanks.length > 0 && (
                       <div className="indexer-goal">
                         <span>Seed size goal</span>
-                        <select
-                          aria-label={`Seed size goal for ${tracker.name}`}
+                        <SelectMenu
+                          label={`Seed size goal for ${tracker.name}`}
                           value={goals[tracker.id] ?? ''}
-                          onChange={(event) => onChooseGoal(tracker.id, event.target.value)}
-                        >
-                          <option value="">Next rank</option>
-                          {goalRanks.map((rank) => (
-                            <option key={rank.name} value={rank.name}>
-                              {rank.name} · {formatGib(rank.minSeedSizeGib!)}
-                            </option>
-                          ))}
-                          <option value={NO_GOAL}>None</option>
-                        </select>
+                          options={[
+                            { value: '', label: 'Next rank' },
+                            ...goalRanks.map((rank) => ({
+                              value: rank.name,
+                              label: rank.name,
+                              detail: formatGib(rank.minSeedSizeGib!),
+                            })),
+                            { value: NO_GOAL, label: 'None' },
+                          ]}
+                          onChange={(goal) => onChooseGoal(tracker.id, goal)}
+                        />
                       </div>
                     )}
                   </div>

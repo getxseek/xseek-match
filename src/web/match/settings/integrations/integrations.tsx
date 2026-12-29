@@ -1,3 +1,4 @@
+import { SelectMenu } from '../../../components/ui/select-menu';
 import {
   Check,
   Download,
@@ -55,6 +56,25 @@ function encodeGrabTargetValue(target: GrabTargetPreference): string {
   return target.kind === 'prowlarr'
     ? 'prowlarr'
     : `qui:${target.connectionId}:${target.instanceId}`;
+}
+
+/**
+ * Every target to choose from, plus the saved one when it can't be reached right now. The qui
+ * connection is named only when there is more than one.
+ */
+function grabTargetOptions(targets: GrabTargetOption[], current: GrabTargetPreference) {
+  const clients = targets.filter((target) => target.kind === 'qui');
+  const severalConnections = new Set(clients.map((target) => target.connectionId)).size > 1;
+  const options: { value: string; label: string; detail?: string }[] = clients.map((target) => ({
+    value: `qui:${target.connectionId}:${target.instanceId}`,
+    label: target.instanceName,
+    detail: severalConnections ? target.connectionName : undefined,
+  }));
+  const value = encodeGrabTargetValue(current);
+  if (current.kind === 'qui' && !options.some((option) => option.value === value)) {
+    options.push({ value, label: `Instance #${current.instanceId}`, detail: 'Unavailable' });
+  }
+  return [{ value: 'prowlarr', label: 'Prowlarr' }, ...options];
 }
 
 function decodeGrabTargetValue(value: string): GrabTargetPreference {
@@ -791,9 +811,7 @@ export function IntegrationsPanel() {
           <div className="integration-row integration-grab-target">
             <span className="integration-logo-spacer" aria-hidden="true" />
             <div className="integration-identity">
-              <label htmlFor="grab-target-select" className="grab-target-label">
-                Default grab target
-              </label>
+              <span className="grab-target-label">Default grab target</span>
               <span>
                 Grabbing to qui sends the torrent directly and requires a qui API key with Torrents
                 write permission. Cross-seeding also needs Cross-seed run.
@@ -805,46 +823,16 @@ export function IntegrationsPanel() {
               )}
             </div>
             <div className="integration-row-actions">
-              <select
-                id="grab-target-select"
-                className="grab-target-select"
+              <SelectMenu
+                label="Default grab target"
                 value={encodeGrabTargetValue(grabTarget)}
-                onChange={(event) => {
-                  const next = decodeGrabTargetValue(event.target.value);
+                options={grabTargetOptions(grabTargets, grabTarget)}
+                onChange={(value) => {
+                  const next = decodeGrabTargetValue(value);
                   setGrabTarget(next);
                   void preferences.setItem(grabTargetKey, JSON.stringify(next));
                 }}
-              >
-                {!grabTargets.some((option) => option.kind === 'prowlarr') && (
-                  <option value="prowlarr">Prowlarr (configured download client)</option>
-                )}
-                {grabTargets.map((option) => {
-                  const optionValue =
-                    option.kind === 'prowlarr'
-                      ? 'prowlarr'
-                      : `qui:${option.connectionId}:${option.instanceId}`;
-                  const optionLabel =
-                    option.kind === 'prowlarr'
-                      ? 'Prowlarr (configured download client)'
-                      : `qui · ${option.connectionName} — ${option.instanceName}`;
-                  return (
-                    <option key={optionValue} value={optionValue}>
-                      {optionLabel}
-                    </option>
-                  );
-                })}
-                {grabTarget.kind === 'qui' &&
-                  !grabTargets.some(
-                    (option) =>
-                      option.kind === 'qui' &&
-                      option.connectionId === grabTarget.connectionId &&
-                      option.instanceId === grabTarget.instanceId,
-                  ) && (
-                    <option value={encodeGrabTargetValue(grabTarget)}>
-                      qui · Instance #{grabTarget.instanceId} (unavailable)
-                    </option>
-                  )}
-              </select>
+              />
             </div>
           </div>
         )}

@@ -100,9 +100,6 @@
   color: var(--gray-88);
   margin-top: 24px;
 }
-.auth-card summary {
-  cursor: pointer;
-}
 .auth-card code {
   overflow-wrap: anywhere;
 }

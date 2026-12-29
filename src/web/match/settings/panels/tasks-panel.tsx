@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button } from '../../../components/ui/button';
+import { RunButton } from '../../../components/ui/run-button';
 import { SettingsHelp } from '../../../components/ui/settings-help';
 import { SettingsSection } from '../../../components/ui/settings-section';
 import { authFetch, responseJson } from '../../auth/auth-client';
@@ -7,11 +7,9 @@ import { TrackerDefinitionsTask } from '../indexers/tracker-definitions';
 
 export function TasksPanel({ onSync }: { onSync: () => void }) {
   const [state, setState] = useState<{ cachedAt?: number; trackers?: unknown[] } | null>(null);
-  const [running, setRunning] = useState(false),
-    [error, setError] = useState('');
+  const [error, setError] = useState('');
 
   async function load(force = false) {
-    setRunning(true);
     setError('');
     try {
       const response = await authFetch(`/api/match/indexers${force ? '?refresh=1' : ''}`);
@@ -19,10 +17,10 @@ export function TasksPanel({ onSync }: { onSync: () => void }) {
       if (!response.ok) throw new Error(data.error || 'Sync failed');
       setState(data);
       if (force) onSync();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load task status');
-    } finally {
-      setRunning(false);
+      return false;
     }
   }
 
@@ -45,9 +43,7 @@ export function TasksPanel({ onSync }: { onSync: () => void }) {
               your local selections and custom names. Does not crawl releases or edit Prowlarr.
             </SettingsHelp>
           </h3>
-          <Button variant="secondary" size="sm" disabled={running} onClick={() => void load(true)}>
-            {running ? 'Syncing…' : 'Run now'}
-          </Button>
+          <RunButton onRun={() => load(true)} />
         </div>
         <dl>
           <div>

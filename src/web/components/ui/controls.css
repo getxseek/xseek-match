@@ -1,0 +1,66 @@
+/* Native controls restyled to follow the theme. Loaded by the entry page, so sign-in has them. */
+input[type='number'] {
+  appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input[type='checkbox'] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--gray-55);
+  border-radius: 4px;
+  background: var(--gray-15);
+  cursor: pointer;
+}
+input[type='checkbox']:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[type='checkbox']:checked::before {
+  width: 5px;
+  height: 9px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+  content: '';
+}
+input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  input[type='checkbox'] {
+    appearance: auto;
+  }
+}
+.disclosure summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure summary > svg {
+  transition: transform 120ms;
+}
+.disclosure[open] summary > svg {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .disclosure summary > svg {
+    transition: none;
+  }
+}

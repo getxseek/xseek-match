@@ -2,6 +2,17 @@
 
 All notable changes to xseek match will be documented in this file.
 
+## Unreleased
+
+### Changed
+- The seed size goal and grab target menus, checkboxes, number fields and disclosure arrows follow the theme.
+- Run now in Tasks shows a spinner, then whether the task succeeded.
+- Seed size goals list their amounts in a column, and grab targets show only the client name.
+
+### Fixed
+- The switches in Matching settings no longer touch the edge of their card.
+- The service buttons in Add integration no longer overflow on phones.
+
 ## 0.7.0 - 2026-12-29
 
 ### Added

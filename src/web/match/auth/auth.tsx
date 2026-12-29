@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Copy, FlaskConical, Star } from 'lucide-react';
+import { ChevronRight, ArrowRight, Check, Copy, FlaskConical, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PasswordInput } from '../../components/ui/password-input';
@@ -8,6 +8,7 @@ import App from '../main';
 import { loadPreferences, preferences } from '../settings/common/preferences';
 import { startTheme } from '../theme/bootstrap';
 import { authFetch, responseJson, setCsrf } from './auth-client';
+import '../../components/ui/controls.css';
 import './auth.css';
 import { warmIndexerIcons } from './warm-indexer-icons';
 import { XmCollapseMark } from './xm-collapse-mark';
@@ -230,8 +231,11 @@ function AuthCredentialsStep({
       </form>
 
       {!setup && (
-        <details>
-          <summary>Forgot your password?</summary>
+        <details className="disclosure">
+          <summary>
+            <ChevronRight size={13} aria-hidden="true" />
+            Forgot your password?
+          </summary>
           <div className="reset-commands">
             <ResetCommand
               label="Docker"

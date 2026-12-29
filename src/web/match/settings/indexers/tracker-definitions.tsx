@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button } from '../../../components/ui/button';
+import { RunButton } from '../../../components/ui/run-button';
 import { authFetch } from '../../auth/auth-client';
 import { updateTrackerDefinitions } from './tracker-abbreviations';
 
@@ -20,18 +20,17 @@ export function TrackerDefinitionsTask() {
       trackers: unknown[];
       error: string | null;
     } | null>(null),
-    [running, setRunning] = useState(false),
     [error, setError] = useState('');
 
   async function load(force = false) {
-    setRunning(true);
     try {
-      setState(await loadTrackerDefinitions(force));
+      const data = await loadTrackerDefinitions(force);
+      setState(data);
       setError('');
+      return !data.error;
     } catch {
       setError('Could not load task status.');
-    } finally {
-      setRunning(false);
+      return false;
     }
   }
 
@@ -43,9 +42,7 @@ export function TrackerDefinitionsTask() {
     <article className="info-card task-card">
       <div className="task-heading">
         <h3>Refresh tracker definitions</h3>
-        <Button variant="secondary" size="sm" disabled={running} onClick={() => void load(true)}>
-          {running ? 'Refreshing…' : 'Run now'}
-        </Button>
+        <RunButton onRun={() => load(true)} />
       </div>
       <dl>
         <div>

@@ -1040,7 +1040,8 @@ test('rows show what a grab costs, the seed time and the account card', async ({
   await expect(page.locator('.yata-badge.is-goal')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Indexers', exact: true }).click();
-  await page.getByLabel('Seed size goal for Tracker 2').selectOption('Archivist');
+  await page.getByRole('button', { name: /^Seed size goal for Tracker 2:/ }).click();
+  await page.getByRole('menuitemradio', { name: /^Archivist/ }).click();
   await expect.poll(() => state.values['xseek-match-goals']).toBe('{"2":"Archivist"}');
   await page.getByRole('button', { name: 'Search page', exact: true }).click();
   if (!(await releaseRows.first().isVisible()))
@@ -1446,10 +1447,11 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => state.values['xseek-match-grab-mode']).toBe('true');
 
-  const targetSelect = page.getByLabel('Default grab target', { exact: true });
+  const targetSelect = page.getByRole('button', { name: /^Default grab target:/ });
   await expect(targetSelect).toBeVisible();
   await expect(page.getByText(/Torrents write permission/)).toBeVisible();
-  await targetSelect.selectOption('qui:qui-1:2');
+  await targetSelect.click();
+  await page.getByRole('menuitemradio').nth(1).click();
   await expect
     .poll(() => JSON.parse(state.values['xseek-match-grab-target'] || '{}'))
     .toEqual({ kind: 'qui', connectionId: 'qui-1', instanceId: 2 });
@@ -1506,7 +1508,7 @@ test('grab mode is opt-in, confirms qui release / Yata overbuffer, and shows gra
   releaseGrab();
   const grabbedIcon = tracker1Row.locator('.grab-icon-status.is-grabbed');
   await expect(grabbedIcon).toBeVisible();
-  await expect(grabbedIcon).toHaveAttribute('title', /Sent to Seedbox/);
+  await expect(grabbedIcon).toHaveAttribute('title', /Sent to qBittorrent/);
   expect(grabbedPayloads).toEqual([
     { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
     { guid: 'g1', indexerId: 1, target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 } },
@@ -1685,7 +1687,8 @@ test('a sent release keeps the target it was sent to', async ({ page }) => {
     .getAttribute('title');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Integrations', exact: true }).click();
-  await page.locator('#grab-target-select').selectOption('qui:q1:2');
+  await page.getByRole('button', { name: /^Default grab target:/ }).click();
+  await page.getByRole('menuitemradio').nth(1).click();
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Search page' }).click();
   const g = page.locator('.release-group summary').first();
@@ -1745,8 +1748,15 @@ test('running the indexer sync task forces one sync', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Tasks', exact: true }).click();
   await page.locator('.tasks-panel').getByRole('button', { name: 'Run now' }).first().click();
-  await page.waitForTimeout(800);
+  await expect(page.locator('.run-button').first()).toHaveText('Running…');
+  await expect(page.locator('.run-button').first()).toHaveText('Done');
   expect(n).toBe(1);
+  await expect(page.locator('.run-button').first()).toHaveText('Run now');
+  await page.route('**/api/match/indexers?refresh=1', (r) =>
+    r.fulfill({ status: 502, json: { error: 'Sync failed' } }),
+  );
+  await page.locator('.run-button').first().click();
+  await expect(page.locator('.run-button').first()).toHaveText('Failed');
 });
 test('no save error is left after a successful retry', async ({ page }) => {
   await fixture(page);
@@ -2003,4 +2013,22 @@ test('the commit is shown only when it is known', async ({ page }) => {
   commit = 'abc1234';
   await page.reload();
   await expect(panel.getByText('abc1234')).toBeVisible();
+});
+
+test('native controls follow the theme', async ({ page }) => {
+  await fixture(page);
+  const appearance = (selector: string) =>
+    page.locator(selector).evaluateAll((all) => all.map((el) => getComputedStyle(el).appearance));
+  await page.route('**/api/auth/keys', (route) => route.fulfill({ json: { keys: [] } }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'API access', exact: true }).click();
+  const check = page.getByRole('checkbox', { name: 'No expiry' });
+  await check.focus();
+  await page.keyboard.press('Space');
+  await expect(check).toBeChecked();
+  expect(new Set(await appearance('input[type=checkbox]'))).toEqual(new Set(['none']));
+  await page.getByRole('button', { name: 'Matching', exact: true }).click();
+  await expect(page.locator('input[type=number]').first()).toBeVisible();
+  expect(new Set(await appearance('input[type=number]'))).toEqual(new Set(['textfield']));
+  await expect(page.locator('select')).toHaveCount(0);
 });
