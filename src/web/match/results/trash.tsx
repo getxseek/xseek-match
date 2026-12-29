@@ -2,8 +2,9 @@ import { Award } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Result, ResultGroup } from '../../../domain/matching/group';
 import {
-  classifyContent,
-  rankRelease,
+  animeShows,
+  classifyShowContent,
+  rankShowRelease,
   type ContentHint,
   type TrashRank,
   type TrashSnapshot,
@@ -85,11 +86,13 @@ export function useTrashRanks(
   return useMemo(() => {
     if (!snapshot) return null;
     const ranks = new Map<Result, TrashRank | null>();
+    // From every result, so filtering rows out does not change a show's scores.
+    const shows = animeShows(parsedByRow, { kind, anime });
     const rank = (rows: readonly Result[], parsed: ParsedRelease | undefined) => {
       const primary = rows[0]!;
       if (ranks.has(primary) || !parsed) return;
-      const content = classifyContent(parsed, rows, { kind, anime });
-      ranks.set(primary, rankRelease(snapshot, primary.title, parsed, content));
+      const content = classifyShowContent(parsed, rows, { kind, anime }, shows);
+      ranks.set(primary, rankShowRelease(snapshot, primary.title, parsed, content));
     };
     if (grouped) for (const group of groups) rank(group.rows, group.representative);
     else for (const row of visibleResults) rank([row], parsedByRow.get(row));

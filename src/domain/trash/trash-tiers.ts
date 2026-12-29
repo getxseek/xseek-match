@@ -80,6 +80,37 @@ export function classifyContent(
   return { kind: kind ?? (parsed.releaseYear != null ? 'movie' : 'series'), anime };
 }
 
+/** Films also need the same year. Series names parse without one, so series share by title. */
+function showKey(parsed: ParsedRelease, kind: ContentKind): string | null {
+  return parsed.titleSlug && JSON.stringify([kind, parsed.titleSlug, parsed.releaseYear]);
+}
+
+/** Shows that any result marks as anime; trackers categorise the same show differently. */
+export function animeShows(
+  parsedByRow: ReadonlyMap<Result, ParsedRelease>,
+  hint: ContentHint = {},
+): ReadonlySet<string> {
+  const shows = new Set<string>();
+  for (const [row, parsed] of parsedByRow) {
+    const content = classifyContent(parsed, [row], hint);
+    const key = content.anime && showKey(parsed, content.kind);
+    if (key) shows.add(key);
+  }
+  return shows;
+}
+
+/** `classifyContent`, with anime decided for the whole show. */
+export function classifyShowContent(
+  parsed: ParsedRelease,
+  rows: readonly Result[],
+  hint: ContentHint,
+  shows: ReadonlySet<string>,
+): ContentType {
+  const content = classifyContent(parsed, rows, hint);
+  const key = showKey(parsed, content.kind);
+  return { ...content, anime: content.anime || (key !== null && shows.has(key)) };
+}
+
 /** Anime names often say `BD` where scene names say `BluRay`; Arr reads both as Blu-ray. */
 const BD_TAG = /[\s[(._-]BD(?:rip)?[\s\])._-]/i;
 
@@ -265,4 +296,21 @@ export function rankRelease(
     content,
     source: snapshot.name ?? 'TRaSH',
   };
+}
+
+/**
+ * Anime is released by anime groups and by general WEB groups, and each TRaSH profile lists only
+ * its own. So anime takes the better of its two scores, unless the anime profile rejects the
+ * group. Using one profile per release would compare scores from different scales.
+ */
+export function rankShowRelease(
+  snapshot: TrashSnapshot,
+  title: string,
+  parsed: ParsedRelease,
+  content: ContentType,
+): TrashRank | null {
+  const rank = rankRelease(snapshot, title, parsed, content);
+  if (!content.anime || (rank && rank.score < 0)) return rank;
+  const standard = rankRelease(snapshot, title, parsed, { ...content, anime: false });
+  return standard && (!rank || standard.score > rank.score) ? standard : rank;
 }

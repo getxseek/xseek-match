@@ -142,7 +142,7 @@ function mergeGroupEvidence(
   return 'hash';
 }
 
-function distinctIndexerCount(rows: readonly Result[]): number {
+export function distinctIndexerCount(rows: readonly Result[]): number {
   return new Set(rows.map((row) => row.indexerId)).size;
 }
 
