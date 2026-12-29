@@ -22,6 +22,8 @@ import {
   QuiGrabError,
   validateHashes,
   validateReleases,
+  crossSeedTorrent,
+  type CrossSeedOutcome,
   type QuiGrabTarget,
   type QuiTorrentPayload,
 } from './qui-service.js';
@@ -207,6 +209,14 @@ export class Integrations {
     payload: QuiTorrentPayload,
   ): Promise<{ ok: true }> {
     return addTorrent(connection, instanceId, payload);
+  }
+
+  async crossSeedToQui(
+    connection: Connection,
+    instanceId: number,
+    payload: QuiTorrentPayload,
+  ): Promise<CrossSeedOutcome> {
+    return crossSeedTorrent(connection, instanceId, payload);
   }
 
   private async trackerAccounts() {

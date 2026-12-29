@@ -164,6 +164,11 @@ export function registerSearchRoute(
       return sendJson(res, 400, { error: 'Invalid grab target.' });
     }
 
+    const crossSeed = input.crossSeed === true;
+    if (crossSeed && target.kind !== 'qui') {
+      return sendJson(res, 400, { error: 'Cross-seeding needs a qui target.' });
+    }
+
     const title = sanitizeLogTitle(input.title);
     const label = title ? `"${title}" (indexer ${indexerId})` : `release (indexer ${indexerId})`;
     const controller = new AbortController();
@@ -190,6 +195,18 @@ export function registerSearchRoute(
           controller.signal,
           title ?? undefined,
         );
+        if (crossSeed) {
+          const outcome = await options.integrations.crossSeedToQui(
+            resolved.connection,
+            target.instanceId,
+            payload,
+          );
+          options.logger.log(
+            'info',
+            `Cross-seed ${label} via qui (${resolved.connection.name} · ${resolved.instanceName}): ${outcome}`,
+          );
+          return sendJson(res, 200, { ok: true, outcome });
+        }
         await options.integrations.grabToQui(resolved.connection, target.instanceId, payload);
         options.logger.log(
           'info',
@@ -199,7 +216,7 @@ export function registerSearchRoute(
       sendJson(res, 200, { ok: true });
     } catch (error) {
       if (controller.signal.aborted) return;
-      options.logger.log('error', `Grab failed for ${label}`);
+      options.logger.log('error', `${crossSeed ? 'Cross-seed' : 'Grab'} failed for ${label}`);
       if (error instanceof UpstreamPaused) {
         res.setHeader(
           'Retry-After',

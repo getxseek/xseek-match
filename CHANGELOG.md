@@ -2,6 +2,18 @@
 
 All notable changes to xseek match will be documented in this file.
 
+## Unreleased
+
+### Added
+- With Grab mode on, a release your client already has from another tracker gets a cross-seed button instead of the grab button. qui matches the files and adds the torrent with its own cross-seed settings, and a notification shows the result. If it can't, you can still grab the release normally. The qui API key needs the Cross-seed run permission.
+- xseek match has a browser tab icon.
+
+### Changed
+- The sort menu follows the theme.
+
+### Fixed
+- The Info page no longer shows "Commit: Unavailable" in Docker images.
+
 ## 0.6.0 - 2026-12-29
 
 ### Added

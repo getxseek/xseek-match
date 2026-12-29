@@ -1,10 +1,13 @@
-import { Check, X } from 'lucide-react';
+import { Check, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+type ToastTone = 'success' | 'error';
 
 export type ToastMessage = {
   id: number;
   text: string;
+  tone: ToastTone;
 };
 
 export function useToast(timeoutMs = 3000) {
@@ -16,8 +19,8 @@ export function useToast(timeoutMs = 3000) {
     return () => clearTimeout(timer);
   }, [toast, timeoutMs]);
 
-  function notify(text: string) {
-    setToast({ id: Date.now(), text });
+  function notify(text: string, tone: ToastTone = 'success') {
+    setToast({ id: Date.now(), text, tone });
   }
 
   function dismiss() {
@@ -37,8 +40,12 @@ export function SettingsToast({
   if (!toast) return null;
 
   return createPortal(
-    <div className="settings-toast" role="status" key={toast.id}>
-      <Check size={16} strokeWidth={2.5} />
+    <div
+      className={`settings-toast ${toast.tone === 'error' ? 'is-error' : ''}`}
+      role="status"
+      key={toast.id}
+    >
+      {toast.tone === 'error' ? <TriangleAlert size={16} /> : <Check size={16} strokeWidth={2.5} />}
       <span>{toast.text}</span>
       <button type="button" aria-label="Dismiss notification" onClick={onDismiss}>
         <X size={14} />

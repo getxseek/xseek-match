@@ -89,6 +89,9 @@
   background: var(--gray-22);
   color: var(--primary-text);
 }
+.grab-icon-button.is-cross-seed {
+  color: var(--qui-entry);
+}
 .grab-icon-button.is-error {
   color: var(--danger-text);
 }

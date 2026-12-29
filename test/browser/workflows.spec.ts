@@ -1837,24 +1837,41 @@ test('results sort by the chosen order, which is remembered', async ({ page }) =
   };
   await search();
   const titles = page.locator('.release-heading strong');
-  const sort = page.getByRole('combobox', { name: 'Sort results' });
-  await expect(sort).toHaveValue('best');
+  const sort = page.getByRole('button', { name: /^Sort results:/ });
+  const choose = async (name: string) => {
+    await sort.click();
+    await page.getByRole('menuitemradio', { name, exact: true }).click();
+  };
+  await expect(sort).toHaveText('Best');
   await expect(titles).toHaveText([/PAIR/, /SOLO/]);
   // No score to sort by while quality tiers are off.
-  await expect(sort.locator('option')).toHaveText(['Best', 'Xseeds', 'Seeders']);
+  await sort.press('ArrowDown');
+  const options = page.getByRole('menuitemradio');
+  await expect(options).toHaveText(['Best', 'Xseeds', 'Seeders']);
+  await expect(options.first()).toBeFocused();
+  await options.first().press('End');
+  await expect(options.last()).toBeFocused();
+  const audit = await new AxeBuilder({ page })
+    .include('.select-menu')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  await options.last().press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(sort).toBeFocused();
 
-  await sort.selectOption('seeders');
+  await choose('Seeders');
   await expect(titles).toHaveText([/SOLO/, /PAIR/]);
   await expect.poll(() => state.values['xseek-match-sort']).toBe('"seeders"');
 
-  await sort.selectOption('trackers');
+  await choose('Xseeds');
   await page.getByRole('button', { name: 'All results', exact: true }).click();
   await expect(page.locator('.flat-result')).toHaveText([/PAIR/, /PAIR/, /SOLO/]);
 
   await expect.poll(() => state.values['xseek-match-sort']).toBe('"trackers"');
   await page.reload();
   await search();
-  await expect(sort).toHaveValue('trackers');
+  await expect(sort).toHaveText('Xseeds');
   expect(state.errors).toEqual([]);
 });
 
@@ -1894,12 +1911,96 @@ test('score is the default sort and holds while tier data loads', async ({ page 
   await input.fill('Show S01');
   await input.press('Enter');
   const titles = page.locator('.release-heading strong');
-  const sort = page.getByRole('combobox', { name: 'Sort results' });
+  const sort = page.getByRole('button', { name: /^Sort results:/ });
   await expect(titles).toHaveText([episode, pack]);
-  await expect(sort).toHaveValue('score');
+  await expect(sort).toHaveText('Score');
   load();
   await expect(titles).toHaveText([pack, episode]);
   await expect(page.locator('.trash-tier')).toHaveText(['WEB T1', 'WEB T3']);
-  await expect(sort).toHaveValue('score');
+  await expect(sort).toHaveText('Score');
   expect(state.errors).toEqual([]);
+});
+
+test('a release the client has from another tracker can be cross-seeded', async ({ page }) => {
+  const state = await fixture(page);
+  state.values['xseek-match-grab-mode'] = 'true';
+  await page.route('**/api/grab/targets', (route) =>
+    route.fulfill({ json: { targets: [], failed: [] } }),
+  );
+  await page.route('**/api/match/integrations', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: { connections: [], capabilities: ['tv-title-lookup', 'torrent-presence'] },
+      });
+    const input = route.request().postDataJSON();
+    if (input.action !== 'release-presence') return route.fallback();
+    return route.fulfill({
+      json: {
+        ok: true,
+        failed: 0,
+        matches: input.releases.map((release: { key: string }, index: number) => ({
+          resultKey: release.key,
+          evidence: index === 0 ? 'entry' : 'release',
+          hash: 'a'.repeat(40),
+          connectionId: 'qui-1',
+          instanceId: 2,
+          connection: 'Seedbox',
+          client: 'qBittorrent',
+          state: 'seeding',
+          url: 'http://qui.test/',
+        })),
+      },
+    });
+  });
+  const requests: Array<Record<string, unknown>> = [];
+  const replies = [
+    { status: 409, json: { error: 'The files do not match.' } },
+    { status: 200, json: { ok: true, outcome: 'added' } },
+  ];
+  await page.route('**/api/grab', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill(replies.shift()!);
+  });
+  await page.reload();
+  await page.getByRole('combobox').first().fill('Show S01');
+  await page.getByRole('combobox').first().press('Enter');
+  await page.locator('.release-group summary').first().click();
+  const row = page.locator('.release-row', { hasText: 'Tracker 2' });
+  await expect(page.getByRole('button', { name: /^Cross-seed in/ })).toHaveCount(1);
+  await row.getByRole('button', { name: /^Cross-seed in qBittorrent/ }).click();
+
+  const toast = page.locator('.settings-toast');
+  await expect(toast).toHaveText('Tracker 2: The files do not match.');
+  // Falling back to a normal grab still asks first.
+  await row.getByRole('button', { name: /instead$/ }).click();
+  await expect(row.getByRole('dialog', { name: 'Confirm grab' })).toContainText('In qui');
+  await row.getByRole('button', { name: 'Cancel grab' }).click();
+
+  await row.getByRole('button', { name: /^Retry cross-seed/ }).click();
+  await expect(toast).toHaveText('Tracker 2: cross-seeded in qBittorrent');
+  await expect(row.getByLabel(/^Cross-seeded in qBittorrent/)).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({
+    guid: '2',
+    indexerId: 2,
+    crossSeed: true,
+    target: { kind: 'qui', connectionId: 'qui-1', instanceId: 2 },
+  });
+  expect(state.errors).toEqual([]);
+});
+
+test('the commit is shown only when it is known', async ({ page }) => {
+  await fixture(page);
+  let commit: string | null = null;
+  await page.route('**/api/match/info', (route) =>
+    route.fulfill({ json: { version: 'fixture', commit, modified: false } }),
+  );
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  const panel = page.locator('.info-panel');
+  await expect(panel.getByText('Version', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Commit', { exact: true })).toHaveCount(0);
+  commit = 'abc1234';
+  await page.reload();
+  await expect(panel.getByText('abc1234')).toBeVisible();
 });

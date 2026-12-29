@@ -21,6 +21,7 @@ import type { SearchMode } from '../../../search-history';
 import type { TrackerRules } from '../../../domain/tracker-rules/tracker-rules';
 import { accountProblem, grabScore, suggestedGrab } from '../../../tracker-accounts';
 import { Button } from '../../components/ui/button';
+import { SelectMenu } from '../../components/ui/select-menu';
 import {
   ActiveFilterPills,
   QuickFilterInput,
@@ -71,7 +72,7 @@ type ReleaseRowItemProps = {
   grabState?: GrabRowState;
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
-  onGrab?: (row: Result) => void;
+  onGrab?: (row: Result, crossSeed?: Presence) => void;
   trashRank?: TrashRank | null;
 };
 
@@ -189,7 +190,7 @@ type ReleaseGroupCardProps = {
   grabStates?: Record<string, GrabRowState>;
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
-  onGrab?: (row: Result) => void;
+  onGrab?: (row: Result, crossSeed?: Presence) => void;
   trashRank?: TrashRank | null;
 };
 
@@ -336,25 +337,15 @@ function useResultSort(): ResultSort {
 
 function ResultSortSelect({ sort, hasScores }: { sort: ResultSort; hasScores: boolean }) {
   return (
-    <label className="result-sort">
-      <ArrowDownWideNarrow size={13} aria-hidden="true" />
-      <select
-        aria-label="Sort results"
-        value={sort}
-        onChange={(event) =>
-          void preferences.setItem(resultSortKey, JSON.stringify(event.target.value))
-        }
-      >
-        {resultSorts
-          .filter((option) => option !== 'score' || hasScores)
-          .map((option) => (
-            <option key={option} value={option}>
-              {SORT_LABELS[option]}
-            </option>
-          ))}
-      </select>
-      <ChevronDown size={12} aria-hidden="true" />
-    </label>
+    <SelectMenu
+      label="Sort results"
+      icon={<ArrowDownWideNarrow size={13} aria-hidden="true" />}
+      value={sort}
+      options={resultSorts
+        .filter((option) => option !== 'score' || hasScores)
+        .map((option) => ({ value: option, label: SORT_LABELS[option] }))}
+      onChange={(next) => void preferences.setItem(resultSortKey, JSON.stringify(next))}
+    />
   );
 }
 
@@ -384,7 +375,7 @@ type ResultsViewProps = {
   grabStates?: Record<string, GrabRowState>;
   grabTargetLabel?: string;
   grabTargetKind?: 'prowlarr' | 'qui';
-  onGrab?: (row: Result) => void;
+  onGrab?: (row: Result, crossSeed?: Presence) => void;
   textFilter: string;
   onTextFilterChange: (updater: string | ((prev: string) => string)) => void;
   filterPills: ActiveFilterPill[];
