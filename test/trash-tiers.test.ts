@@ -5,9 +5,12 @@ import { dictionarryTiers } from '../src/domain/trash/dictionarry';
 import { dictionarrySnapshot } from '../src/domain/trash/dictionarry.generated';
 import { trashSnapshot } from '../src/domain/trash/formats.generated';
 import {
+  animeShows,
   classifyContent,
+  classifyShowContent,
   formatMatches,
   rankRelease,
+  rankShowRelease,
   shortLabel,
   type ContentHint,
   type TrashFormat,
@@ -50,6 +53,30 @@ describe('TRaSH tiers', () => {
     expect(rank(title)).toBeNull();
     expect(rank(title, [5070])?.label).toBe('BD T1');
     expect(rank(title, [], { anime: true })?.content).toEqual({ kind: 'series', anime: true });
+  });
+
+  describe('a show only some trackers mark as anime', () => {
+    const kitsune = 'Some.Show.S01.1080p.DSNP.WEB-DL.AAC2.0.H.264-Kitsune';
+    const bloom = 'Some.Show.S01E01.1080p.DSNP.WEB-DL.AAC2.0.H.264-BLOOM';
+    const subs = '[SubsPlease] Some Show - 05 (1080p) [ABCD1234].mkv';
+    const raws = '[Ohys-Raws] Some Show - 05 (BS11 1280x720 x264 AAC)';
+    const other = 'Some.Show.2023.1080p.WEB-DL.H.264-BLOOM';
+    const rows = [row(kitsune, [5070]), row(bloom, [5000]), row(subs), row(raws), row(other)];
+    const parsedByRow = new Map(rows.map((item) => [item, parseReleaseName(item.title)]));
+    const shows = animeShows(parsedByRow);
+    const content = (item: Result) =>
+      classifyShowContent(parsedByRow.get(item)!, [item], {}, shows);
+    const score = (item: Result) =>
+      rankShowRelease(trashSnapshot, item.title, parsedByRow.get(item)!, content(item))?.score;
+
+    it('takes the better of the anime and standard scores', () => {
+      expect(rows.slice(0, 4).map(score)).toEqual([1700, 1600, 200, -10000]);
+    });
+
+    it('marks the whole show as anime, but not a film of the same name', () => {
+      expect(content(rows[1]!).anime).toBe(true);
+      expect(content(rows[4]!).anime).toBe(false);
+    });
   });
 
   it('reads movie or series from the name before the search hint', () => {

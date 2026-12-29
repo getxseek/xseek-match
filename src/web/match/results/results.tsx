@@ -1,4 +1,5 @@
-import { ChevronDown, ExternalLink, Layers } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDownWideNarrow, ChevronDown, ExternalLink, Layers } from 'lucide-react';
 import {
   sizeConsistency,
   type MatchingConfig,
@@ -6,6 +7,14 @@ import {
   type ResultGroup,
   isFreeleech,
 } from '../../../domain/matching/group';
+import { sortCards, trackerCoverage } from '../../../domain/matching/result-sort';
+import {
+  resultSortKey,
+  resultSorts,
+  validPreference,
+  type ResultSort,
+} from '../../../contracts/preferences';
+import { preferences } from '../settings/common/preferences';
 import { parseReleaseName } from '../../../parser/parse-release-name';
 import { quiResultKey } from '../../../qui-result';
 import type { SearchMode } from '../../../search-history';
@@ -300,6 +309,55 @@ function ReleaseGroupCard({
   );
 }
 
+const SORT_LABELS: Record<ResultSort, string> = {
+  best: 'Best',
+  score: 'Score',
+  trackers: 'Xseeds',
+  seeders: 'Seeders',
+};
+
+function readResultSort(): ResultSort {
+  const stored = preferences.getItem(resultSortKey);
+  return stored !== null && validPreference(resultSortKey, stored)
+    ? JSON.parse(stored)
+    : resultSorts[0];
+}
+
+function useResultSort(): ResultSort {
+  const [sort, setSort] = useState(readResultSort);
+  useEffect(() => {
+    const sync = () => setSort(readResultSort());
+    sync();
+    window.addEventListener('preferences-changed', sync);
+    return () => window.removeEventListener('preferences-changed', sync);
+  }, []);
+  return sort;
+}
+
+function ResultSortSelect({ sort, hasScores }: { sort: ResultSort; hasScores: boolean }) {
+  return (
+    <label className="result-sort">
+      <ArrowDownWideNarrow size={13} aria-hidden="true" />
+      <select
+        aria-label="Sort results"
+        value={sort}
+        onChange={(event) =>
+          void preferences.setItem(resultSortKey, JSON.stringify(event.target.value))
+        }
+      >
+        {resultSorts
+          .filter((option) => option !== 'score' || hasScores)
+          .map((option) => (
+            <option key={option} value={option}>
+              {SORT_LABELS[option]}
+            </option>
+          ))}
+      </select>
+      <ChevronDown size={12} aria-hidden="true" />
+    </label>
+  );
+}
+
 type ResultsViewProps = {
   results: Result[] | null;
   visibleResults: Result[];
@@ -318,6 +376,8 @@ type ResultsViewProps = {
   allowedResults: Result[];
   matching: MatchingConfig;
   trashRanks: TrashRanks | null;
+  /** True while the ranks are still loading, so the sort menu does not change under the user. */
+  tiersEnabled: boolean;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
   grabModeEnabled?: boolean;
@@ -350,6 +410,7 @@ export function ResultsView({
   allowedResults,
   matching,
   trashRanks,
+  tiersEnabled,
   lastSearch,
   accounts,
   grabModeEnabled,
@@ -363,24 +424,23 @@ export function ResultsView({
   hasActiveFilters,
   onClearFilters,
 }: ResultsViewProps) {
-  if (results === null) return null;
+  const storedSort = useResultSort();
+  // Without quality tiers there is no score to sort by.
+  const sort = storedSort === 'score' && !tiersEnabled ? 'best' : storedSort;
+  const coverage = useMemo(() => trackerCoverage(groups), [groups]);
+  const displayGroups = useMemo(() => {
+    const cards: DisplayGroup[] =
+      mode === 'groups'
+        ? groups
+        : visibleResults.map((row) => ({
+            representative: null,
+            rows: [row],
+            evidence: 'single' as const,
+          }));
+    return sortCards(cards, sort, coverage, (row) => trashRanks?.get(row)?.score ?? 0);
+  }, [mode, groups, visibleResults, sort, coverage, trashRanks]);
 
-  const baseGroups: DisplayGroup[] =
-    mode === 'groups'
-      ? groups
-      : visibleResults.map((row) => ({
-          representative: null,
-          rows: [row],
-          evidence: 'single' as const,
-        }));
-  // Array sort is stable, so equal scores keep the tracker-coverage order.
-  const displayGroups = trashRanks
-    ? [...baseGroups].sort(
-        (left, right) =>
-          (trashRanks.get(right.rows[0]!)?.score ?? 0) -
-          (trashRanks.get(left.rows[0]!)?.score ?? 0),
-      )
-    : baseGroups;
+  if (results === null) return null;
 
   const showFilterBar =
     allowedResults.length > 0 || filterPills.length > 0 || textFilter.trim().length > 0;
@@ -406,6 +466,7 @@ export function ResultsView({
             only={quiOnly}
             onToggle={onToggleQui}
           />
+          {allowedResults.length > 0 && <ResultSortSelect sort={sort} hasScores={tiersEnabled} />}
           <div className="view-switch">
             <button aria-pressed={mode === 'groups'} onClick={() => setMode('groups')}>
               Grouped

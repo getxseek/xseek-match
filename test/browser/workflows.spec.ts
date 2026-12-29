@@ -901,7 +901,7 @@ test('qui presence is reused for a minute when re-running a search', async ({ pa
       },
     });
   });
-  const input = page.getByRole('combobox');
+  const input = page.getByRole('combobox').first();
   await input.fill('Show S01');
   await input.press('Enter');
   await page.locator('.release-group summary').first().click();
@@ -1590,7 +1590,7 @@ test('quick negative and text result filtering updates pills and clears empty st
 
 const quiCaps = { connections: [], capabilities: ['tv-title-lookup', 'torrent-presence'] };
 const runSearch = async (page: Page) => {
-  const i = page.getByRole('combobox');
+  const i = page.getByRole('combobox').first();
   await i.fill('Show S01');
   await i.press('Enter');
   await page.locator('.release-group summary').first().click();
@@ -1806,4 +1806,100 @@ test('a grab without a usable reply warns before sending again', async ({ page }
   expect(n).toBe(1);
   await page.getByRole('button', { name: /^Confirm grab/ }).click();
   await expect.poll(() => n).toBe(2);
+});
+
+test('results sort by the chosen order, which is remembered', async ({ page }) => {
+  const state = await fixture(page);
+  const release = (indexerId: number, group: string, seeders: number) => ({
+    guid: `${group}-${indexerId}`,
+    indexerId,
+    indexer: 'Tracker ' + indexerId,
+    title: `Show.S01.1080p.WEB-DL.x264-${group}`,
+    size: 1000,
+    seeders,
+  });
+  await page.route('**/api/match/search?*', (route) =>
+    route.fulfill({
+      json: {
+        results: [
+          release(1, 'SOLO', 90),
+          release(1, 'PAIR', 5),
+          release(2, 'PAIR', 5),
+          release(1, 'PAIR', 5),
+        ],
+        cached: true,
+      },
+    }),
+  );
+  const search = async () => {
+    await page.getByRole('combobox').first().fill('Show S01');
+    await page.getByRole('button', { name: 'Search', exact: true }).last().click();
+  };
+  await search();
+  const titles = page.locator('.release-heading strong');
+  const sort = page.getByRole('combobox', { name: 'Sort results' });
+  await expect(sort).toHaveValue('best');
+  await expect(titles).toHaveText([/PAIR/, /SOLO/]);
+  // No score to sort by while quality tiers are off.
+  await expect(sort.locator('option')).toHaveText(['Best', 'Xseeds', 'Seeders']);
+
+  await sort.selectOption('seeders');
+  await expect(titles).toHaveText([/SOLO/, /PAIR/]);
+  await expect.poll(() => state.values['xseek-match-sort']).toBe('"seeders"');
+
+  await sort.selectOption('trackers');
+  await page.getByRole('button', { name: 'All results', exact: true }).click();
+  await expect(page.locator('.flat-result')).toHaveText([/PAIR/, /PAIR/, /SOLO/]);
+
+  await expect.poll(() => state.values['xseek-match-sort']).toBe('"trackers"');
+  await page.reload();
+  await search();
+  await expect(sort).toHaveValue('trackers');
+  expect(state.errors).toEqual([]);
+});
+
+test('score is the default sort and holds while tier data loads', async ({ page }) => {
+  const state = await fixture(page);
+  state.values['xseek-match-tiers'] = JSON.stringify({
+    enabled: true,
+    source: 'trash',
+    profile: '1080p Quality',
+  });
+  const release = (indexerId: number, name: string, category: number) => ({
+    guid: `${name}-${indexerId}`,
+    indexerId,
+    indexer: 'Tracker ' + indexerId,
+    title: name,
+    size: 1000,
+    categories: [{ id: category, name: 'TV' }],
+  });
+  const pack = 'Show.S01.1080p.WEB-DL.H.264-Kitsune';
+  const episode = 'Show.S01E01.1080p.WEB-DL.H.264-BLOOM';
+  await page.route('**/api/match/search?*', (route) =>
+    route.fulfill({
+      json: {
+        results: [release(1, episode, 5000), release(2, episode, 5000), release(1, pack, 5070)],
+        cached: true,
+      },
+    }),
+  );
+  let load!: () => void;
+  const gate = new Promise<void>((resolve) => (load = resolve));
+  await page.route('**/assets/formats.generated-*.js', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.reload();
+  const input = page.getByRole('combobox').first();
+  await input.fill('Show S01');
+  await input.press('Enter');
+  const titles = page.locator('.release-heading strong');
+  const sort = page.getByRole('combobox', { name: 'Sort results' });
+  await expect(titles).toHaveText([episode, pack]);
+  await expect(sort).toHaveValue('score');
+  load();
+  await expect(titles).toHaveText([pack, episode]);
+  await expect(page.locator('.trash-tier')).toHaveText(['WEB T1', 'WEB T3']);
+  await expect(sort).toHaveValue('score');
+  expect(state.errors).toEqual([]);
 });

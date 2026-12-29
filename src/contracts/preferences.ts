@@ -71,6 +71,11 @@ export function grabModeEnabled(values: Record<string, string | undefined>): boo
   return values[grabModeKey] === 'true';
 }
 
+export const resultSortKey = 'xseek-match-sort';
+/** The first is the default. */
+export const resultSorts = ['score', 'best', 'trackers', 'seeders'] as const;
+export type ResultSort = (typeof resultSorts)[number];
+
 /** The rank to build seed size for, by indexer id. */
 export const goalsKey = 'xseek-match-goals';
 
@@ -79,6 +84,7 @@ export const preferenceKeys = [
   'xseek-match-strict-arr',
   externalLookupKey,
   'xseek-match-tiers',
+  resultSortKey,
   'xseek-match-matching',
   'xseek-match-excluded-trackers',
   'xseek-match-important',
@@ -115,6 +121,7 @@ export function validatePreferences(values: Record<string, string>) {
     let valid = true;
     if (['xseek-match-strict-arr', externalLookupKey, grabModeKey].includes(key))
       valid = typeof parsed === 'boolean';
+    if (key === resultSortKey) valid = resultSorts.includes(parsed);
     if (key === grabTargetKey) valid = parseGrabTargetPreference(value) !== null;
     if (key === 'xseek-match-tiers')
       valid =
