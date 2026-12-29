@@ -124,7 +124,7 @@ export function MatchingSettings({
   onSave,
 }: {
   config: MatchingConfig;
-  onSave: (config: MatchingConfig) => boolean;
+  onSave: (config: MatchingConfig) => Promise<boolean>;
 }) {
   const { toast, notify, dismiss } = useToast();
   const [saving, setSaving] = useState(false);
@@ -151,7 +151,7 @@ export function MatchingSettings({
     setMessage('');
     setSaving(true);
     try {
-      if (onSave(next) && (await preferences.flush())) notify('Matching settings saved');
+      if (await onSave(next)) notify('Matching settings saved');
       else setMessage('Could not save settings to SQLite.');
     } finally {
       setSaving(false);

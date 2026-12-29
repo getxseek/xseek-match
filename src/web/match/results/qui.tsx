@@ -176,10 +176,16 @@ export function QuiSearchStatus({
   const count = Object.values(state.matches).filter((matches) =>
     hasQuiMatch(matches, trackerOnly),
   ).length;
+  const incomplete = state.status === 'failed' || (state.status === 'done' && state.failed > 0);
   return (
     <div className="qui-search-status">
       {state.status === 'checking' && <span role="status">Checking torrents…</span>}
-      {state.status !== 'checking' && count === 0 && !only && (
+      {incomplete && (
+        <span role="status">
+          {state.status === 'failed' ? 'Could not check qui' : 'qui check incomplete'}
+        </span>
+      )}
+      {state.status === 'done' && !incomplete && count === 0 && !only && (
         <img
           className="qui-empty"
           src="/icons/qui.svg"

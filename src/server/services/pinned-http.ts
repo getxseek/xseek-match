@@ -15,6 +15,9 @@ type PinnedResponse = {
   body: Buffer;
 };
 
+/** The connection failed after the request may have been received. */
+export class ReplyLost extends Error {}
+
 type PinnedRequestOptions = {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
@@ -80,10 +83,10 @@ export function pinnedRequest(url: URL, options: PinnedRequestOptions): Promise<
           }
           // Destroying the request does not stop a buffered 'end', so the flag decides.
           tooLarge = true;
-          reject(new Error('Response too large'));
+          reject(new ReplyLost('Response too large'));
           req.destroy();
         });
-        response.on('error', () => reject(new Error('Connection interrupted. Please retry.')));
+        response.on('error', () => reject(new ReplyLost('Connection interrupted. Please retry.')));
         response.on('end', () => {
           if (tooLarge) return;
           resolve({ statusCode, headers: response.headers, body: Buffer.concat(chunks) });
@@ -93,7 +96,13 @@ export function pinnedRequest(url: URL, options: PinnedRequestOptions): Promise<
 
     const timer = setTimeout(() => req.destroy(new Error('Timed out')), options.timeoutMs);
     req.once('close', () => clearTimeout(timer));
-    req.on('error', () => reject(new Error(CONNECT_FAILED_MESSAGE)));
+    let connected = false;
+    req.once('socket', (socket) =>
+      socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', () => {
+        connected = true;
+      }),
+    );
+    req.on('error', () => reject(new (connected ? ReplyLost : Error)(CONNECT_FAILED_MESSAGE)));
     req.end(options.payload);
   });
 }

@@ -1587,3 +1587,223 @@ test('quick negative and text result filtering updates pills and clears empty st
   expect(state.searches).toHaveLength(1);
   expect(state.errors).toEqual([]);
 });
+
+const quiCaps = { connections: [], capabilities: ['tv-title-lookup', 'torrent-presence'] };
+const runSearch = async (page: Page) => {
+  const i = page.getByRole('combobox');
+  await i.fill('Show S01');
+  await i.press('Enter');
+  await page.locator('.release-group summary').first().click();
+};
+async function enableGrabs(page: Page) {
+  const st = await fixture(page);
+  await page.route('**/api/grab/targets', (r) =>
+    r.fulfill({
+      json: {
+        targets: [
+          {
+            kind: 'prowlarr',
+            connectionId: null,
+            connectionName: 'Prowlarr',
+            instanceId: null,
+            instanceName: 'x',
+          },
+          {
+            kind: 'qui',
+            connectionId: 'q1',
+            connectionName: 'Seedbox',
+            instanceId: 2,
+            instanceName: 'qBit',
+          },
+        ],
+        failed: [],
+      },
+    }),
+  );
+  st.values['xseek-match-grab-mode'] = 'true';
+  await page.reload();
+  await expect(page.getByRole('combobox')).toBeVisible();
+  return st;
+}
+test('an expired session after onboarding shows a usable sign-in form', async ({ page }) => {
+  let expired = false;
+  await page.route('**/api/**', async (r) => {
+    const p = new URL(r.request().url()).pathname;
+    if (p === '/api/auth/status')
+      return r.fulfill({
+        json: { setup: false, authenticated: true, csrf: 'f', onboarded: false, step: 'trackers' },
+      });
+    if (expired && p.startsWith('/api/match/')) return r.fulfill({ status: 401, json: {} });
+    if (p === '/api/match/preferences')
+      return r.fulfill({ json: { values: {}, revisions: {}, imported: true } });
+    if (p === '/api/match/indexers')
+      return r.fulfill({
+        json: { message: '', trackers: [{ id: 1, name: 'T', available: true, categories: [] }] },
+      });
+    if (p === '/api/match/tracker-definitions')
+      return r.fulfill({ json: { at: 1, trackers: [], nextAt: 1 } });
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /start searching/ }).click();
+  await expect(page.getByRole('button', { name: 'Search page' })).toBeVisible();
+  expired = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByLabel('Username')).toBeAttached();
+  await page.waitForTimeout(600);
+  const css = await page
+    .locator('.auth-card')
+    .evaluate((e) => [getComputedStyle(e).opacity, getComputedStyle(e).pointerEvents]);
+  expect(css[0]).toBe('1');
+});
+test('a failed qui check is not shown as no matches', async ({ page }) => {
+  await fixture(page);
+  await page.route('**/api/match/integrations', (r) =>
+    r.request().method() === 'GET'
+      ? r.fulfill({ json: quiCaps })
+      : r.request().postDataJSON().action === 'release-presence'
+        ? r.fulfill({ status: 502, json: {} })
+        : r.fallback(),
+  );
+  await runSearch(page);
+  await page.waitForTimeout(800);
+  await expect(page.getByText('Could not check qui')).toBeVisible();
+  await expect(page.getByAltText('No matches found')).toHaveCount(0);
+});
+test('a sent release keeps the target it was sent to', async ({ page }) => {
+  await enableGrabs(page);
+  await page.route('**/api/grab', (r) => r.fulfill({ json: { ok: true } }));
+  await runSearch(page);
+  await page
+    .getByRole('button', { name: /^Grab via Prowlarr/ })
+    .first()
+    .click();
+  await expect(page.getByLabel(/^Sent to/).first()).toBeAttached();
+  const a = await page
+    .getByLabel(/^Sent to/)
+    .first()
+    .getAttribute('title');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await page.locator('#grab-target-select').selectOption('qui:q1:2');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Search page' }).click();
+  const g = page.locator('.release-group summary').first();
+  if (!(await page.getByLabel(/^Sent to/).count())) await g.click();
+  const b = await page
+    .getByLabel(/^Sent to/)
+    .first()
+    .getAttribute('title');
+  expect(b).toBe(a);
+});
+test('testing Prowlarr while the first check runs shares its result', async ({ page }) => {
+  await fixture(page);
+  let go!: () => void;
+  const gate = new Promise<void>((r) => (go = r));
+  await page.route('**/api/auth/connection', async (r) => {
+    await gate;
+    await r.fulfill({ json: { ok: true, count: 2 } });
+  });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  const b = page.getByRole('button', { name: 'Test Prowlarr connection' });
+  await b.click();
+  await expect(b).toHaveAttribute('data-result', 'testing');
+  await page.waitForTimeout(1500);
+  go();
+  await expect(b).toHaveAttribute('data-result', 'ok');
+});
+test('discovering indexers during onboarding is not labelled as saving', async ({ page }) => {
+  let go!: () => void;
+  const gate = new Promise<void>((r) => (go = r));
+  await page.route('**/api/**', async (r) => {
+    const p = new URL(r.request().url()).pathname;
+    if (p === '/api/auth/status')
+      return r.fulfill({
+        json: { setup: false, authenticated: true, csrf: 'f', onboarded: false, step: 'trackers' },
+      });
+    if (p === '/api/match/preferences')
+      return r.fulfill({ json: { values: {}, revisions: {}, imported: true } });
+    if (p === '/api/match/indexers') {
+      await gate;
+      return r.fulfill({ json: { trackers: [] } });
+    }
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+  await expect(page.getByText(/Discovering indexers/)).toBeVisible();
+  const n = await page.getByText('Saving…').count();
+  go();
+  expect(n).toBe(0);
+});
+test('running the indexer sync task forces one sync', async ({ page }) => {
+  await fixture(page);
+  let n = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/indexers?refresh=1')) n++;
+  });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await page.locator('.tasks-panel').getByRole('button', { name: 'Run now' }).first().click();
+  await page.waitForTimeout(800);
+  expect(n).toBe(1);
+});
+test('no save error is left after a successful retry', async ({ page }) => {
+  await fixture(page);
+  let fail = true;
+  await page.route('**/api/match/preferences', (r) =>
+    r.request().method() === 'PUT' && fail ? r.fulfill({ status: 503, json: {} }) : r.fallback(),
+  );
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Indexers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Retry save' }).click();
+  await expect(page.getByRole('button', { name: 'Retry save' })).toHaveCount(0);
+  const n = await page.getByText('Could not save preferences to SQLite.').count();
+  expect(n).toBe(0);
+});
+test('a running grab survives repeating the search', async ({ page }) => {
+  await enableGrabs(page);
+  let go!: () => void,
+    n = 0;
+  const gate = new Promise<void>((r) => (go = r));
+  await page.route('**/api/grab', async (r) => {
+    n++;
+    await gate;
+    await r.fulfill({ json: { ok: true } });
+  });
+  await runSearch(page);
+  const b = page.getByRole('button', { name: /^Grab via Prowlarr/ });
+  await expect(b).toHaveCount(2);
+  const before = 2;
+  await b.first().click();
+  await expect(b).toHaveCount(before - 1);
+  await runSearch(page);
+  await expect(b).toHaveCount(before - 1);
+  go();
+  await expect(page.getByLabel(/^Sent to/)).toHaveCount(1);
+  expect(n).toBe(1);
+});
+
+test('a grab without a usable reply warns before sending again', async ({ page }) => {
+  await enableGrabs(page);
+  let n = 0;
+  await page.route('**/api/grab', (r) => {
+    n++;
+    return r.fulfill({
+      status: 504,
+      json: { error: 'Prowlarr grab request timed out.', uncertain: true },
+    });
+  });
+  await runSearch(page);
+  await page
+    .getByRole('button', { name: /^Grab via Prowlarr/ })
+    .first()
+    .click();
+  await expect(page.getByRole('alert')).toContainText('May already be sent');
+  await page.getByRole('button', { name: /^Retry grab/ }).click();
+  expect(n).toBe(1);
+  await page.getByRole('button', { name: /^Confirm grab/ }).click();
+  await expect.poll(() => n).toBe(2);
+});

@@ -257,7 +257,9 @@ function BackToTop() {
 
 function App() {
   const [matching, setMatching] = useState<MatchingConfig>(loadSavedMatchingConfig);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [indexerLoad, setIndexerLoad] = useState({ revision: 0, forceSync: false });
+  const reloadIndexers = (forceSync: boolean) =>
+    setIndexerLoad(({ revision }) => ({ revision: revision + 1, forceSync }));
   const [promptIndex, setPromptIndex] = useState(() =>
     Math.floor(Math.random() * SEARCH_PROMPTS.length),
   );
@@ -274,22 +276,17 @@ function App() {
     loadSavedRecord('xseek-match-customnames'),
   );
   const [goals, setGoals] = useState<Record<string, string>>(() => loadSavedRecord(goalsKey));
-  const [saveError, setSaveError] = useState('');
   const [grabMode, setGrabMode] = useState(() => preferences.getItem(grabModeKey) === 'true');
   const [grabTarget, setGrabTarget] = useState<GrabTargetPreference>(
     () => parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
   );
-  const [grabTargetLabel, setGrabTargetLabel] = useState('Prowlarr');
+  const [quiTargetLabel, setQuiTargetLabel] = useState('qui');
+  const grabTargetLabel = grabTarget.kind === 'qui' ? quiTargetLabel : 'Prowlarr';
   const [, setDefinitionsVersion] = useState(0);
 
-  function saveMatching(config: MatchingConfig): boolean {
-    try {
-      preferences.setItem('xseek-match-matching', JSON.stringify(config));
-      setMatching(config);
-      return true;
-    } catch {
-      return false;
-    }
+  function saveMatching(config: MatchingConfig): Promise<boolean> {
+    setMatching(config);
+    return preferences.setItem('xseek-match-matching', JSON.stringify(config));
   }
 
   useEffect(() => {
@@ -322,10 +319,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      preferences.setItem('xseek-match-page', page);
-      preferences.setItem('xseek-match-category', settingsCategory);
-    } catch {}
+    void preferences.setItem('xseek-match-page', page);
+    void preferences.setItem('xseek-match-category', settingsCategory);
   }, [page, settingsCategory]);
 
   useEffect(() => {
@@ -344,26 +339,21 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const onSaveFailed = () => setSaveError('Could not save preferences to SQLite.');
     const onPreferencesChanged = () => {
       setGrabMode(preferences.getItem(grabModeKey) === 'true');
       setGrabTarget(
         parseGrabTargetPreference(preferences.getItem(grabTargetKey)) ?? defaultGrabTarget,
       );
     };
-    window.addEventListener('preferences-save-error', onSaveFailed);
     window.addEventListener('preferences-changed', onPreferencesChanged);
     return () => {
-      window.removeEventListener('preferences-save-error', onSaveFailed);
       window.removeEventListener('preferences-changed', onPreferencesChanged);
     };
   }, []);
 
   useEffect(() => {
-    if (!grabMode || grabTarget.kind === 'prowlarr') {
-      setGrabTargetLabel('Prowlarr');
-      return;
-    }
+    setQuiTargetLabel('qui');
+    if (!grabMode || grabTarget.kind === 'prowlarr') return;
     const controller = new AbortController();
     const loadTargetLabel = () => {
       void authFetch('/api/grab/targets', { signal: controller.signal })
@@ -382,7 +372,7 @@ function App() {
               target.connectionId === grabTarget.connectionId &&
               target.instanceId === grabTarget.instanceId,
           );
-          setGrabTargetLabel(match ? `${match.connectionName} — ${match.instanceName}` : 'qui');
+          setQuiTargetLabel(match ? `${match.connectionName} — ${match.instanceName}` : 'qui');
         })
         .catch(() => {});
     };
@@ -398,24 +388,16 @@ function App() {
     const next = { ...customNames };
     if (value) next[id] = value;
     else delete next[id];
-    try {
-      preferences.setItem('xseek-match-customnames', JSON.stringify(next));
-      setCustomNames(next);
-    } catch {
-      setSaveError('Could not save preferences.');
-    }
+    void preferences.setItem('xseek-match-customnames', JSON.stringify(next));
+    setCustomNames(next);
   }
 
   function chooseGoal(id: number, rank: string): void {
     const next = { ...goals };
     if (rank) next[id] = rank;
     else delete next[id];
-    try {
-      preferences.setItem(goalsKey, JSON.stringify(next));
-      setGoals(next);
-    } catch {
-      setSaveError('Could not save preferences.');
-    }
+    void preferences.setItem(goalsKey, JSON.stringify(next));
+    setGoals(next);
   }
 
   const shortName = (id: number, name: string): string =>
@@ -425,25 +407,16 @@ function App() {
     const next = important.includes(id)
       ? important.filter((item) => item !== id)
       : [...important, id];
-    try {
-      preferences.setItem('xseek-match-important', JSON.stringify(next));
-      setImportant(next);
-    } catch {
-      setSaveError('Could not save preferences.');
-    }
+    void preferences.setItem('xseek-match-important', JSON.stringify(next));
+    setImportant(next);
   }
 
   function toggleTracker(id: number): void {
     const next = excluded.includes(id)
       ? excluded.filter((value) => value !== id)
       : [...excluded, id];
-    try {
-      preferences.setItem('xseek-match-excluded-trackers', JSON.stringify(next));
-      setExcluded(next);
-      setSaveError('');
-    } catch {
-      setSaveError('Could not save settings in this browser.');
-    }
+    void preferences.setItem('xseek-match-excluded-trackers', JSON.stringify(next));
+    setExcluded(next);
   }
 
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -505,9 +478,7 @@ function App() {
 
   function saveHistory(next: SearchHistoryEntry[]): void {
     setHistory(next);
-    try {
-      preferences.setItem('xseek-match-history', JSON.stringify(next));
-    } catch {}
+    void preferences.setItem('xseek-match-history', JSON.stringify(next));
   }
 
   const [query, setQuery] = useState(() => {
@@ -533,22 +504,24 @@ function App() {
   } | null>(null);
   const [results, setResults] = useState<Result[] | null>(null);
   const quiState = useQuiPresence(results, lastSearch?.term || '');
-  const accounts = useTrackerAccounts(refreshKey);
+  const accounts = useTrackerAccounts(indexerLoad.revision);
   const quiPresence = quiState.matches;
   const [quiOnly, setQuiOnly] = useState(false);
   useEffect(() => setQuiOnly(false), [results]);
 
+  // Kept across searches: a repeated search shows the same releases, and a grab may still be running.
   const [grabStates, setGrabStates] = useState<Record<string, GrabRowState>>({});
-  const grabEpoch = useRef(0);
   useEffect(() => {
-    grabEpoch.current++;
-    setGrabStates({});
+    setGrabStates((states) =>
+      Object.fromEntries(Object.entries(states).filter(([, state]) => state.status !== 'error')),
+    );
   }, [results]);
 
   async function grabRelease(row: Result): Promise<void> {
     const key = grabRowKey(row);
-    const epoch = grabEpoch.current;
-    setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbing' } }));
+    const target = { kind: grabTarget.kind, label: grabTargetLabel };
+    const settle = (state: GrabRowState) => setGrabStates((prev) => ({ ...prev, [key]: state }));
+    settle({ status: 'grabbing', target });
     try {
       const response = await authFetch('/api/grab', {
         method: 'POST',
@@ -561,21 +534,20 @@ function App() {
         }),
       });
       const data = await responseJson(response);
-      if (grabEpoch.current !== epoch) return;
-      if (!response.ok) {
-        setGrabStates((prev) => ({
-          ...prev,
-          [key]: { status: 'error', error: data.error || 'Grab failed' },
-        }));
-        return;
-      }
-      setGrabStates((prev) => ({ ...prev, [key]: { status: 'grabbed' } }));
+      if (response.ok) return settle({ status: 'grabbed', target });
+      // A 5xx without our error body came from a proxy, after the request may have gone through.
+      const uncertain = data.uncertain === true || (response.status >= 500 && !data.error);
+      settle({
+        status: uncertain ? 'unknown' : 'error',
+        target,
+        error: data.error || 'Grab failed',
+      });
     } catch (err) {
-      if (grabEpoch.current !== epoch) return;
-      setGrabStates((prev) => ({
-        ...prev,
-        [key]: { status: 'error', error: err instanceof Error ? err.message : 'Grab failed' },
-      }));
+      settle({
+        status: 'unknown',
+        target,
+        error: err instanceof Error ? err.message : 'No reply',
+      });
     }
   }
 
@@ -634,9 +606,10 @@ function App() {
     const controller = new AbortController();
     async function refreshTrackers() {
       try {
-        const response = await authFetch(`/api/match/indexers${refreshKey ? '?refresh=1' : ''}`, {
-          signal: controller.signal,
-        });
+        const response = await authFetch(
+          `/api/match/indexers${indexerLoad.forceSync ? '?refresh=1' : ''}`,
+          { signal: controller.signal },
+        );
         if (!response.ok) throw new Error('Indexer fetch failed');
         setAvailability(await response.json());
       } catch {
@@ -647,7 +620,7 @@ function App() {
     }
     void refreshTrackers();
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [indexerLoad]);
 
   const accountsWithGoals = useMemo(() => {
     const rules = new Map(availability.trackers.map((tracker) => [tracker.id, tracker.rules]));
@@ -921,7 +894,7 @@ function App() {
     if (settingsCategory === 'api-access') return <ApiAccessPanel />;
     if (settingsCategory === 'account') return <AccountPanel />;
     if (settingsCategory === 'tasks') {
-      return <TasksPanel onSync={() => setRefreshKey((key) => key + 1)} />;
+      return <TasksPanel onSync={() => reloadIndexers(false)} />;
     }
     if (settingsCategory === 'info') return <InfoPanel />;
     if (settingsCategory === 'appearance') return <AppearancePanel />;
@@ -939,8 +912,7 @@ function App() {
         excluded={excluded}
         important={important}
         customNames={customNames}
-        saveError={saveError}
-        onRefresh={() => setRefreshKey((key) => key + 1)}
+        onRefresh={() => reloadIndexers(true)}
         onRenameTracker={renameTracker}
         onToggleImportant={toggleImportantTracker}
         onToggleTracker={toggleTracker}

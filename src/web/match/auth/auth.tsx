@@ -1,5 +1,5 @@
 import { ArrowRight, Check, Copy, FlaskConical, Star } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PasswordInput } from '../../components/ui/password-input';
 import { SwitchButton } from '../../components/ui/switch-button';
@@ -33,9 +33,11 @@ type ConnectionProbeResult = {
 /** The step 2 handshake animation always gets at least this long. */
 const MIN_CONNECTION_CHECK_MS = 3000;
 
-const MOCK_CONNECTION_FAILURE: ConnectionProbeResult = {
-  ok: false,
-  error:
+const CONNECTION_FAILED = 'Connection check failed';
+
+const MOCK_CONNECTION_FAILURE: ConnectionCheck = {
+  state: 'failed',
+  message:
     'Could not reach Prowlarr. Check PROWLARR_BASE_URL and container network access, then retry.',
 };
 
@@ -244,37 +246,36 @@ function AuthCredentialsStep({
   );
 }
 
-type OnboardingConnectionStepProps = {
-  busy: boolean;
-  error: string;
-  connection: ConnectionProbeResult | null;
+type ConnectionCheck =
+  | { state: 'checking' }
   /** Connected, and quietly syncing indexers (and their icons) before showing the result. */
-  syncing: boolean;
+  | { state: 'syncing' }
+  | { state: 'connected'; count?: number }
+  | { state: 'failed'; message: string; missing?: string[] };
+
+type OnboardingConnectionStepProps = {
+  check: ConnectionCheck;
   onReview: () => void;
   onRetry: () => void;
 };
 
-function OnboardingConnectionStep({
-  busy,
-  error,
-  connection,
-  syncing,
-  onReview,
-  onRetry,
-}: OnboardingConnectionStepProps) {
-  const isSyncing = syncing && Boolean(connection?.ok);
-  const isChecking = isSyncing || busy || (!connection && !error);
-  const connectionState = isChecking ? 'checking' : connection?.ok ? 'ready' : 'waiting';
+const CONNECTION_CLASS = {
+  checking: 'checking',
+  syncing: 'checking',
+  connected: 'ready',
+  failed: 'waiting',
+} as const;
 
+function OnboardingConnectionStep({ check, onReview, onRetry }: OnboardingConnectionStepProps) {
   return (
     <>
       <p>We’re connecting to your environment-defined Prowlarr.</p>
       <div
-        className={`auth-connection connection-${connectionState}`}
+        className={`auth-connection connection-${CONNECTION_CLASS[check.state]}`}
         role="status"
         aria-live="polite"
       >
-        {isChecking ? (
+        {check.state === 'checking' || check.state === 'syncing' ? (
           <>
             <div className="connection-handshake" aria-hidden="true">
               <span className="handshake-xm">
@@ -287,7 +288,7 @@ function OnboardingConnectionStep({
                 <img src="/icons/prowlarr.svg" alt="" />
               </span>
             </div>
-            {isSyncing ? (
+            {check.state === 'syncing' ? (
               <>
                 <strong>Connected to your Prowlarr</strong>
                 <span className="connection-discovered">
@@ -300,28 +301,29 @@ function OnboardingConnectionStep({
               </strong>
             )}
           </>
-        ) : connection?.ok ? (
+        ) : check.state === 'connected' ? (
           <>
             <div className="connection-success" aria-hidden="true">
               <Check size={34} strokeWidth={3.5} />
             </div>
             <strong>Connected</strong>
-            <span className="connection-discovered">Discovered {connection.count} indexers</span>
+            <span className="connection-discovered">Discovered {check.count} indexers</span>
           </>
         ) : (
           <>
-            <strong>{connection?.error || 'Connection check failed'}</strong>
-            {connection?.missing && <p>Missing: {connection.missing.join(', ')}</p>}
+            <strong>{check.message}</strong>
+            {check.missing && <p>Missing: {check.missing.join(', ')}</p>}
           </>
         )}
       </div>
 
-      {isChecking ? null : connection?.ok ? (
-        <button className="auth-primary" disabled={busy} onClick={onReview}>
+      {check.state === 'connected' && (
+        <button className="auth-primary" onClick={onReview}>
           Review trackers
         </button>
-      ) : (
-        <button className="auth-primary" disabled={busy} onClick={onRetry}>
+      )}
+      {check.state === 'failed' && (
+        <button className="auth-primary" onClick={onRetry}>
           Retry connection
         </button>
       )}
@@ -331,8 +333,10 @@ function OnboardingConnectionStep({
 
 type DiscoveredTracker = { id: number; name: string; icon?: string };
 
+type TrackersActivity = 'idle' | 'discovering' | 'saving';
+
 type OnboardingTrackersStepProps = {
-  busy: boolean;
+  activity: TrackersActivity;
   error: string;
   trackers: DiscoveredTracker[];
   excluded: number[];
@@ -343,7 +347,7 @@ type OnboardingTrackersStepProps = {
 };
 
 function OnboardingTrackersStep({
-  busy,
+  activity,
   error,
   trackers,
   excluded,
@@ -357,12 +361,12 @@ function OnboardingTrackersStep({
   return (
     <>
       <div className="onboarding-tracker-count">
-        {busy ? 'Discovering indexers…' : `${trackers.length} discovered`} <span>·</span>{' '}
-        {enabledCount} enabled
+        {activity === 'discovering' ? 'Discovering indexers…' : `${trackers.length} discovered`}{' '}
+        <span>·</span> {enabledCount} enabled
       </div>
 
       <div className="onboarding-trackers">
-        {busy && trackers.length === 0
+        {activity === 'discovering' && trackers.length === 0
           ? Array.from({ length: 8 }, (_, index) => (
               <div className="onboarding-tracker-skeleton" key={index} aria-hidden="true">
                 <span />
@@ -410,7 +414,7 @@ function OnboardingTrackersStep({
             })}
       </div>
 
-      {!busy && trackers.length === 0 && !error && (
+      {activity === 'idle' && trackers.length === 0 && !error && (
         <p>
           No searchable torrent indexers yet. Add them in Prowlarr; you can sync them later in
           Settings.
@@ -418,8 +422,8 @@ function OnboardingTrackersStep({
       )}
 
       <div className="auth-actions">
-        <button className="onboarding-search-cta" disabled={busy} onClick={onFinish}>
-          <span>{busy ? 'Saving…' : 'Let’s start searching'}</span>
+        <button className="onboarding-search-cta" disabled={activity !== 'idle'} onClick={onFinish}>
+          <span>{activity === 'saving' ? 'Saving…' : 'Let’s start searching'}</span>
           <ArrowRight size={22} />
         </button>
       </div>
@@ -427,171 +431,189 @@ function OnboardingTrackersStep({
   );
 }
 
-function Gate() {
-  const [introStarted, setIntroStarted] = useState(false);
-  const [connectionPreview, setConnectionPreview] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const [enterDashboard, setEnterDashboard] = useState(false);
+type Stage =
+  | { name: 'loading' }
+  | { name: 'intro' }
+  | { name: 'setup' }
+  | { name: 'login' }
+  | { name: 'preferences' }
+  | { name: 'connection'; check: ConnectionCheck; preview?: boolean }
+  | { name: 'trackers'; activity: TrackersActivity }
+  /** Onboarding is saved; its last step fades out before the app appears. */
+  | { name: 'leaving' }
+  | { name: 'app'; arriving: boolean };
 
+/** Stages from which an expired session leads back to signing in. */
+const SIGNED_IN_STAGES = ['preferences', 'connection', 'trackers', 'leaving', 'app'];
+
+function Gate() {
+  const [stage, setStage] = useState<Stage>({ name: 'loading' });
   const [status, setStatus] = useState<AuthStatus | null>(null);
-  const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
 
-  const [step, setStep] = useState<'connection' | 'trackers'>('connection');
-  const [syncing, setSyncing] = useState(false);
-  const [connection, setConnection] = useState<ConnectionProbeResult | null>(null);
   const [trackers, setTrackers] = useState<DiscoveredTracker[]>([]);
   const [excluded, setExcluded] = useState<number[]>([]);
   const [important, setImportant] = useState<number[]>([]);
 
-  function previewFailure() {
-    setConnectionPreview(true);
-    setStep('connection');
-    setConnection(MOCK_CONNECTION_FAILURE);
-    setBusy(false);
-    setError('');
+  /** Bumped whenever a stage is entered, so work started in an earlier one can't move the gate. */
+  const visit = useRef(0);
+  const stageName = useRef<Stage['name']>('loading');
+
+  function show(next: Stage) {
+    stageName.current = next.name;
+    setStage(next);
   }
 
+  /** Enters a stage. The returned function applies a change only while no other was entered. */
+  function enter(next: Stage) {
+    const current = ++visit.current;
+    show(next);
+    setError('');
+    return (change: () => void) => {
+      if (visit.current !== current) return false;
+      change();
+      return true;
+    };
+  }
+
+  const arriving = stage.name === 'app' && stage.arriving;
   useEffect(() => {
-    if (!enterDashboard) return;
-    const timer = setTimeout(() => setEnterDashboard(false), 500);
+    if (!arriving) return;
+    const timer = setTimeout(() => show({ name: 'app', arriving: false }), 500);
     return () => clearTimeout(timer);
-  }, [enterDashboard]);
+  }, [arriving]);
 
   async function refreshStatus() {
+    const during = enter({ name: 'loading' });
     try {
-      const next = await authRequest('status');
-      setCsrf(next.csrf || '');
-      setStatus(next);
-      setError('');
+      const next: AuthStatus = await authRequest('status');
+      during(() => {
+        setCsrf(next.csrf || '');
+        setStatus(next);
+        if (next.setup) enter({ name: 'intro' });
+        else if (!next.authenticated) enter({ name: 'login' });
+        else void openSession(next);
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not connect');
+      during(() => setError(err instanceof Error ? err.message : 'Could not connect'));
     }
   }
 
   useEffect(() => {
     void refreshStatus();
     const onSessionExpired = () => {
+      if (!SIGNED_IN_STAGES.includes(stageName.current)) return;
       setCsrf('');
-      setReady(false);
-      setStatus((prev) => (prev ? { ...prev, authenticated: false } : prev));
       setPassword('');
+      setStatus((prev) => (prev ? { ...prev, authenticated: false } : prev));
+      enter({ name: 'login' });
     };
     window.addEventListener('auth-required', onSessionExpired);
     return () => window.removeEventListener('auth-required', onSessionExpired);
   }, []);
 
-  useEffect(() => {
-    if (!status?.authenticated) return;
-    let active = true;
-    loadPreferences()
-      .then(() => {
-        if (active) {
-          setReady(true);
-          setExcluded(JSON.parse(preferences.getItem('xseek-match-excluded-trackers') || '[]'));
-          setImportant(JSON.parse(preferences.getItem('xseek-match-important') || '[]'));
-        }
-      })
-      .catch(() => setError('Could not load preferences. Reload to retry.'));
-    return () => {
-      active = false;
-    };
-  }, [status?.authenticated]);
+  async function openSession(session: AuthStatus) {
+    const during = enter({ name: 'preferences' });
+    try {
+      await loadPreferences();
+      during(() => {
+        setExcluded(JSON.parse(preferences.getItem('xseek-match-excluded-trackers') || '[]'));
+        setImportant(JSON.parse(preferences.getItem('xseek-match-important') || '[]'));
+        if (session.onboarded) enter({ name: 'app', arriving: false });
+        else if (session.step === 'trackers') void reviewTrackers();
+        else void checkConnection();
+      });
+    } catch {
+      during(() => setError('Could not load preferences. Reload to retry.'));
+    }
+  }
 
   /** Discovers indexers and warms their icons so step 3 opens complete; failures are retried there. */
-  async function syncIndexers(): Promise<DiscoveredTracker[]> {
+  async function syncIndexers(): Promise<void> {
     const response = await authFetch('/api/match/indexers');
     const data = await responseJson(response);
     if (!response.ok) throw new Error(data.error || 'Could not load indexers.');
     const discovered: DiscoveredTracker[] = data.trackers;
     setTrackers(discovered);
     await warmIndexerIcons(discovered.flatMap((tracker) => (tracker.icon ? [tracker.icon] : [])));
-    return discovered;
   }
 
   async function checkConnection() {
-    if (import.meta.env.DEV && connectionPreview) {
-      setBusy(true);
-      setConnection(null);
-      await new Promise((resolve) => setTimeout(resolve, MIN_CONNECTION_CHECK_MS));
-      setConnection(MOCK_CONNECTION_FAILURE);
-      setBusy(false);
-      return;
-    }
-
-    setBusy(true);
-    setSyncing(false);
-    setConnection(null);
-    setError('');
+    const during = enter({ name: 'connection', check: { state: 'checking' } });
+    const update = (check: ConnectionCheck) => during(() => show({ name: 'connection', check }));
     // The handshake always plays for a moment, even when Prowlarr answers instantly.
     const minimumWait = new Promise((resolve) => setTimeout(resolve, MIN_CONNECTION_CHECK_MS));
     try {
       const result: ConnectionProbeResult = await authRequest('connection', {});
       if (result.ok) {
-        setConnection(result);
-        setSyncing(true);
+        update({ state: 'syncing' });
         await syncIndexers().catch(() => {});
       }
       await minimumWait;
-      if (!result.ok) setConnection(result);
+      update(
+        result.ok
+          ? { state: 'connected', count: result.count }
+          : {
+              state: 'failed',
+              message: result.error || CONNECTION_FAILED,
+              missing: result.missing,
+            },
+      );
     } catch (err) {
       await minimumWait;
-      setError(err instanceof Error ? err.message : 'Connection check failed');
-    } finally {
-      setSyncing(false);
-      setBusy(false);
+      update({ state: 'failed', message: err instanceof Error ? err.message : CONNECTION_FAILED });
     }
   }
 
+  function previewFailure() {
+    enter({ name: 'connection', check: MOCK_CONNECTION_FAILURE, preview: true });
+  }
+
+  async function retryPreview() {
+    const during = enter({ name: 'connection', check: { state: 'checking' }, preview: true });
+    await new Promise((resolve) => setTimeout(resolve, MIN_CONNECTION_CHECK_MS));
+    during(previewFailure);
+  }
+
   async function reviewTrackers() {
-    setStep('trackers');
-    setBusy(true);
-    setError('');
+    const during = enter({ name: 'trackers', activity: 'discovering' });
     try {
       await authRequest('onboarding', { stage: 'trackers' });
       if (!trackers.length) await syncIndexers();
     } catch {
-      setError('Could not discover trackers. Retry the connection check.');
-    } finally {
-      setBusy(false);
+      during(() => setError('Could not discover trackers. Reload to retry.'));
     }
+    during(() => show({ name: 'trackers', activity: 'idle' }));
   }
-
-  useEffect(() => {
-    if (ready && status?.authenticated && !status.onboarded) {
-      if (status.step === 'trackers') void reviewTrackers();
-      else void checkConnection();
-    }
-  }, [ready, status?.authenticated, status?.onboarded]);
 
   async function submitCredentials(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
+    setSubmitting(true);
     setError('');
     try {
-      const next = await authRequest(status?.setup ? 'setup' : 'login', {
+      const next: AuthStatus = await authRequest(status?.setup ? 'setup' : 'login', {
         username,
         password,
         remember,
       });
-      setCsrf(next.csrf);
+      setCsrf(next.csrf || '');
       setStatus(next);
       setPassword('');
+      void openSession(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in');
     } finally {
-      setBusy(false);
+      setSubmitting(false);
     }
   }
 
   async function finishOnboarding() {
-    setBusy(true);
-    setError('');
+    const during = enter({ name: 'trackers', activity: 'saving' });
     try {
       void preferences.setItem('xseek-match-excluded-trackers', JSON.stringify(excluded));
       void preferences.setItem('xseek-match-important', JSON.stringify(important));
@@ -599,24 +621,25 @@ function Gate() {
       if (!(await preferences.flush())) throw new Error('Preference flush failed');
       await authRequest('onboarding', {});
       await loadPreferences();
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        setLeaving(true);
+      during(() => setStatus((prev) => (prev ? { ...prev, onboarded: true } : prev)));
+      const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (animate) {
+        during(() => show({ name: 'leaving' }));
         await new Promise((resolve) => setTimeout(resolve, 200));
-        setEnterDashboard(true);
       }
-      setStatus((prev) => (prev ? { ...prev, onboarded: true } : prev));
+      during(() => show({ name: 'app', arriving: animate }));
     } catch {
-      setLeaving(false);
-      setError('Could not save setup. Your account is safe; please retry.');
-    } finally {
-      setBusy(false);
+      during(() => {
+        show({ name: 'trackers', activity: 'idle' });
+        setError('Could not save setup. Your account is safe; please retry.');
+      });
     }
   }
 
-  if (status?.authenticated && status.onboarded && ready && !connectionPreview) {
+  if (stage.name === 'app') {
     return (
       <>
-        <div className={enterDashboard ? 'onboarding-arrival' : undefined}>
+        <div className={stage.arriving ? 'onboarding-arrival' : undefined}>
           <App />
         </div>
         {import.meta.env.DEV && <DebugCorner authenticated onPreview={previewFailure} />}
@@ -624,18 +647,22 @@ function Gate() {
     );
   }
 
-  const setup = status?.setup;
-  const stepKey = status?.setup
-    ? introStarted
-      ? 'account'
-      : 'intro'
-    : status?.authenticated
-      ? step
-      : 'login';
+  const heading = {
+    loading: '',
+    intro: '',
+    setup: 'Create your account',
+    login: 'Sign in',
+    preferences: '',
+    connection: 'Connect to Prowlarr',
+    trackers: 'Configure your indexers',
+    leaving: 'Configure your indexers',
+  }[stage.name];
+  const setupStep = { setup: 1, connection: 2, trackers: 3, leaving: 3 }[stage.name as string];
+  const onTrackers = stage.name === 'trackers' || stage.name === 'leaving';
 
   return (
     <main
-      className={`auth-shell ${status?.authenticated && step === 'trackers' ? 'auth-shell-wide' : ''} ${leaving ? 'auth-leaving' : ''}`}
+      className={`auth-shell ${onTrackers ? 'auth-shell-wide' : ''} ${stage.name === 'leaving' ? 'auth-leaving' : ''}`}
     >
       <div className="auth-abstract" aria-hidden="true">
         <i />
@@ -650,40 +677,23 @@ function Gate() {
       )}
 
       <section className="auth-card">
-        {import.meta.env.DEV && connectionPreview && (
+        {import.meta.env.DEV && stage.name === 'connection' && stage.preview && (
           <div className="connection-preview-note">
             <span>Development preview · Connection failure</span>
-            <button
-              onClick={() => {
-                setConnectionPreview(false);
-                void refreshStatus();
-              }}
-            >
-              Exit preview
-            </button>
+            <button onClick={() => void refreshStatus()}>Exit preview</button>
           </div>
         )}
 
-        {status && !status.authenticated && !setup && <XmCollapseMark className="signin-xm" />}
-        {status && !(setup && !introStarted) && (
+        {stage.name === 'login' && <XmCollapseMark className="signin-xm" />}
+        {heading && (
           <div className="auth-card-heading">
-            <h1>
-              {status.authenticated
-                ? step === 'connection'
-                  ? 'Connect to Prowlarr'
-                  : 'Configure your indexers'
-                : setup
-                  ? 'Create your account'
-                  : 'Sign in'}
-            </h1>
-            {(setup || status.authenticated) && (
-              <SetupSteps current={status.authenticated ? (step === 'connection' ? 2 : 3) : 1} />
-            )}
+            <h1>{heading}</h1>
+            {setupStep && <SetupSteps current={setupStep} />}
           </div>
         )}
 
-        <div key={stepKey} className="auth-step-enter">
-          {!status ? (
+        <div key={onTrackers ? 'trackers' : stage.name} className="auth-step-enter">
+          {stage.name === 'loading' ? (
             <>
               <h1>Connecting…</h1>
               {error && (
@@ -693,29 +703,29 @@ function Gate() {
                 </>
               )}
             </>
-          ) : status.setup && !introStarted ? (
+          ) : stage.name === 'intro' ? (
             <div className="onboarding-intro">
               <XmCollapseMark className="intro-xm" />
               <h1>xseek match</h1>
               <p>Optimize your grabs across all your indexers</p>
-              <button className="onboarding-search-cta" onClick={() => setIntroStarted(true)}>
+              <button className="onboarding-search-cta" onClick={() => enter({ name: 'setup' })}>
                 <span>Let’s get started</span>
                 <ArrowRight size={21} />
               </button>
             </div>
-          ) : !status.authenticated ? (
+          ) : stage.name === 'setup' || stage.name === 'login' ? (
             <>
-              {!setup && status.oidc?.loginAvailable && (
+              {stage.name === 'login' && status?.oidc?.loginAvailable && (
                 <button
                   className="auth-primary"
-                  disabled={busy}
+                  disabled={submitting}
                   onClick={() => {
-                    setBusy(true);
+                    setSubmitting(true);
                     void authRequest('oidc/login', {})
                       .then((result) => location.assign(result.url))
                       .catch((err: unknown) => {
                         setError(err instanceof Error ? err.message : 'Provider sign-in failed');
-                        setBusy(false);
+                        setSubmitting(false);
                       });
                   }}
                 >
@@ -723,34 +733,31 @@ function Gate() {
                 </button>
               )}
               <AuthCredentialsStep
-                setup={setup}
+                setup={stage.name === 'setup'}
                 username={username}
                 setUsername={setUsername}
                 password={password}
                 setPassword={setPassword}
                 remember={remember}
                 setRemember={setRemember}
-                busy={busy}
+                busy={submitting}
                 error={error}
                 onSubmit={(event) => void submitCredentials(event)}
               />
             </>
-          ) : !ready ? (
+          ) : stage.name === 'preferences' ? (
             <p>{error || 'Loading your preferences…'}</p>
           ) : (
             <>
-              {step === 'connection' ? (
+              {stage.name === 'connection' ? (
                 <OnboardingConnectionStep
-                  busy={busy}
-                  error={error}
-                  connection={connection}
-                  syncing={syncing}
+                  check={stage.check}
                   onReview={() => void reviewTrackers()}
-                  onRetry={() => void checkConnection()}
+                  onRetry={() => void (stage.preview ? retryPreview() : checkConnection())}
                 />
               ) : (
                 <OnboardingTrackersStep
-                  busy={busy}
+                  activity={stage.name === 'leaving' ? 'saving' : stage.activity}
                   error={error}
                   trackers={trackers}
                   excluded={excluded}

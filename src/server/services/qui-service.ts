@@ -4,6 +4,7 @@ import { parseReleaseName } from '../../parser/parse-release-name.js';
 import { commentEntries, trackerEntry } from '../../tracker-entry.js';
 import { ExpiringCache, InFlight } from '../lib/caching.js';
 import { ConnectionHttpError, postConnectionForm } from './connection-client.js';
+import { ReplyLost } from './pinned-http.js';
 
 export type QuiTorrentPayload =
   { kind: 'torrent'; data: Uint8Array; filename?: string } | { kind: 'magnet'; magnetUrl: string };
@@ -20,6 +21,8 @@ export class QuiGrabError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The torrent may have been added even though no usable reply came back. */
+    readonly uncertain = false,
   ) {
     super(message);
     this.name = 'QuiGrabError';
@@ -324,6 +327,7 @@ export async function addTorrent(
     throw new QuiGrabError(
       502,
       error instanceof Error ? error.message : 'Could not send torrent to qui.',
+      error instanceof ReplyLost,
     );
   }
 }

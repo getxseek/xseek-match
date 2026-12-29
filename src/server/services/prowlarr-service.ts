@@ -50,10 +50,15 @@ function validateTorrentDownloadUrl(rawUrl: string, baseUrl: string): URL {
   return url;
 }
 
+/** Connection errors that can happen after Prowlarr already received the request. */
+const INTERRUPTED_CODES = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET']);
+
 export class ProwlarrGrabError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The release may have been sent even though no usable reply came back. */
+    readonly uncertain = false,
   ) {
     super(message);
     this.name = 'ProwlarrGrabError';
@@ -81,7 +86,7 @@ export class ProwlarrService {
   private logger: ActivityLog;
 
   private indexerCache: IndexerCacheRecord | null = null;
-  private indexerFlight: Promise<Indexer[]> | undefined;
+  private indexerFlight: { forced: boolean; promise: Promise<Indexer[]> } | undefined;
   private generation = 0;
   private grabGuids = new Map<string, GrabSourceEntry>();
 
@@ -110,11 +115,21 @@ export class ProwlarrService {
   }
 
   async getIndexers(forceRefresh = false): Promise<Indexer[]> {
-    if (this.indexerFlight) return this.indexerFlight;
-    this.indexerFlight = this.loadIndexers(forceRefresh).finally(() => {
-      this.indexerFlight = undefined;
-    });
-    return this.indexerFlight;
+    const active = this.indexerFlight;
+    if (active && (active.forced || !forceRefresh)) return active.promise;
+
+    // A forced refresh can't join a load that may answer from cache, so it runs after it.
+    const loaded = active
+      ? active.promise.catch(() => {}).then(() => this.loadIndexers(true))
+      : this.loadIndexers(forceRefresh);
+    const flight = {
+      forced: forceRefresh,
+      promise: loaded.finally(() => {
+        if (this.indexerFlight === flight) this.indexerFlight = undefined;
+      }),
+    };
+    this.indexerFlight = flight;
+    return flight.promise;
   }
 
   private async loadIndexers(forceRefresh = false): Promise<Indexer[]> {
@@ -356,14 +371,19 @@ export class ProwlarrService {
     } catch (error) {
       if (error instanceof UpstreamPaused || error instanceof ProwlarrGrabError) throw error;
       if (timeoutSignal.aborted && !signal?.aborted) {
-        throw new ProwlarrGrabError(504, 'Prowlarr grab request timed out.');
+        throw new ProwlarrGrabError(504, 'Prowlarr grab request timed out.', true);
       }
-      throw new ProwlarrGrabError(502, 'Could not reach Prowlarr to grab release.');
+      const code = (error as { cause?: { code?: string } })?.cause?.code ?? '';
+      throw new ProwlarrGrabError(
+        502,
+        'Could not reach Prowlarr to grab release.',
+        INTERRUPTED_CODES.has(code),
+      );
     }
   }
 
   async close(): Promise<void> {
-    await this.indexerFlight;
+    await this.indexerFlight?.promise;
   }
 }
 
