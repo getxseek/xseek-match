@@ -8,7 +8,8 @@ All notable changes to xseek match will be documented in this file.
 - Sort results by score, best, xseeds or seeders. Your choice is remembered. Score is the default, with ties going to the release on more trackers. Best puts low-quality releases last, then sorts by number of trackers, score and seeders. Without quality tiers, Best is the default.
 
 ### Fixed
-- Releases of the same anime are ranked together, even when only some trackers mark it as anime. Each takes the better of its TRaSH anime and standard scores.
+- Releases of an anime with the same title are scored alike, even when only some trackers mark it as anime. Each takes the better of its TRaSH anime and standard scores.
+- A result a tracker returns twice is listed once in All results.
 
 ## 0.5.1 - 2026-12-29
 

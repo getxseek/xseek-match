@@ -1821,7 +1821,12 @@ test('results sort by the chosen order, which is remembered', async ({ page }) =
   await page.route('**/api/match/search?*', (route) =>
     route.fulfill({
       json: {
-        results: [release(1, 'SOLO', 90), release(1, 'PAIR', 5), release(2, 'PAIR', 5)],
+        results: [
+          release(1, 'SOLO', 90),
+          release(1, 'PAIR', 5),
+          release(2, 'PAIR', 5),
+          release(1, 'PAIR', 5),
+        ],
         cached: true,
       },
     }),
@@ -1850,5 +1855,51 @@ test('results sort by the chosen order, which is remembered', async ({ page }) =
   await page.reload();
   await search();
   await expect(sort).toHaveValue('trackers');
+  expect(state.errors).toEqual([]);
+});
+
+test('score is the default sort and holds while tier data loads', async ({ page }) => {
+  const state = await fixture(page);
+  state.values['xseek-match-tiers'] = JSON.stringify({
+    enabled: true,
+    source: 'trash',
+    profile: '1080p Quality',
+  });
+  const release = (indexerId: number, name: string, category: number) => ({
+    guid: `${name}-${indexerId}`,
+    indexerId,
+    indexer: 'Tracker ' + indexerId,
+    title: name,
+    size: 1000,
+    categories: [{ id: category, name: 'TV' }],
+  });
+  const pack = 'Show.S01.1080p.WEB-DL.H.264-Kitsune';
+  const episode = 'Show.S01E01.1080p.WEB-DL.H.264-BLOOM';
+  await page.route('**/api/match/search?*', (route) =>
+    route.fulfill({
+      json: {
+        results: [release(1, episode, 5000), release(2, episode, 5000), release(1, pack, 5070)],
+        cached: true,
+      },
+    }),
+  );
+  let load!: () => void;
+  const gate = new Promise<void>((resolve) => (load = resolve));
+  await page.route('**/assets/formats.generated-*.js', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.reload();
+  const input = page.getByRole('combobox').first();
+  await input.fill('Show S01');
+  await input.press('Enter');
+  const titles = page.locator('.release-heading strong');
+  const sort = page.getByRole('combobox', { name: 'Sort results' });
+  await expect(titles).toHaveText([episode, pack]);
+  await expect(sort).toHaveValue('score');
+  load();
+  await expect(titles).toHaveText([pack, episode]);
+  await expect(page.locator('.trash-tier')).toHaveText(['WEB T1', 'WEB T3']);
+  await expect(sort).toHaveValue('score');
   expect(state.errors).toEqual([]);
 });

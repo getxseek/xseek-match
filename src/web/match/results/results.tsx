@@ -376,6 +376,8 @@ type ResultsViewProps = {
   allowedResults: Result[];
   matching: MatchingConfig;
   trashRanks: TrashRanks | null;
+  /** True while the ranks are still loading, so the sort menu does not change under the user. */
+  tiersEnabled: boolean;
   lastSearch: { mode: SearchMode } | null;
   accounts: TrackerAccounts;
   grabModeEnabled?: boolean;
@@ -408,6 +410,7 @@ export function ResultsView({
   allowedResults,
   matching,
   trashRanks,
+  tiersEnabled,
   lastSearch,
   accounts,
   grabModeEnabled,
@@ -423,7 +426,7 @@ export function ResultsView({
 }: ResultsViewProps) {
   const storedSort = useResultSort();
   // Without quality tiers there is no score to sort by.
-  const sort = storedSort === 'score' && !trashRanks ? 'best' : storedSort;
+  const sort = storedSort === 'score' && !tiersEnabled ? 'best' : storedSort;
   const coverage = useMemo(() => trackerCoverage(groups), [groups]);
   const displayGroups = useMemo(() => {
     const cards: DisplayGroup[] =
@@ -463,9 +466,7 @@ export function ResultsView({
             only={quiOnly}
             onToggle={onToggleQui}
           />
-          {allowedResults.length > 0 && (
-            <ResultSortSelect sort={sort} hasScores={trashRanks !== null} />
-          )}
+          {allowedResults.length > 0 && <ResultSortSelect sort={sort} hasScores={tiersEnabled} />}
           <div className="view-switch">
             <button aria-pressed={mode === 'groups'} onClick={() => setMode('groups')}>
               Grouped

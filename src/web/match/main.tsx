@@ -37,6 +37,7 @@ import { decodeResults } from '../../contracts/search';
 import {
   defaultMatching,
   groupResults,
+  uniqueResults,
   validMatching,
   type MatchingConfig,
   type Result,
@@ -670,7 +671,7 @@ function App() {
   }, [busy, results, page]);
 
   const allowedResults = useMemo(
-    () => (results ?? []).filter((row) => !excluded.includes(row.indexerId)),
+    () => uniqueResults(results ?? []).filter((row) => !excluded.includes(row.indexerId)),
     [results, excluded],
   );
   const parsedResults = useMemo(
@@ -756,7 +757,8 @@ function App() {
     [visibleResults, matching, parsedByRow],
   );
 
-  const trashSnapshot = useTierSnapshot(useTierSettings());
+  const tierSettings = useTierSettings();
+  const trashSnapshot = useTierSnapshot(tierSettings);
   const trashRanks = useTrashRanks(
     trashSnapshot,
     groups,
@@ -1234,6 +1236,7 @@ function App() {
             allowedResults={allowedResults}
             matching={matching}
             trashRanks={trashRanks}
+            tiersEnabled={tierSettings.enabled}
             lastSearch={lastSearch}
             accounts={accountsWithGoals}
             grabModeEnabled={grabMode}

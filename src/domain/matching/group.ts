@@ -146,6 +146,17 @@ export function distinctIndexerCount(rows: readonly Result[]): number {
   return new Set(rows.map((row) => row.indexerId)).size;
 }
 
+/** Drops repeats of the same tracker entry, which cards and grouping both identify by guid. */
+export function uniqueResults(results: readonly Result[]): Result[] {
+  const seen = new Set<string>();
+  return results.filter((row) => {
+    const identity = JSON.stringify([row.indexerId, row.guid]);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+}
+
 export function groupResults(
   results: Result[],
   config: MatchingConfig = defaultMatching,
