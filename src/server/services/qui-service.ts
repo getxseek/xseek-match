@@ -3,7 +3,11 @@ import { releaseLookupKey } from '../../domain/matching/release-key.js';
 import { parseReleaseName } from '../../parser/parse-release-name.js';
 import { commentEntries, trackerEntry } from '../../tracker-entry.js';
 import { ExpiringCache, InFlight } from '../lib/caching.js';
-import { ConnectionHttpError, postConnectionForm } from './connection-client.js';
+import {
+  ConnectionHttpError,
+  postConnectionForm,
+  postConnectionJson,
+} from './connection-client.js';
 import { ReplyLost } from './pinned-http.js';
 
 export type QuiTorrentPayload =
@@ -45,6 +49,8 @@ type QuiPresence = {
   resultKey?: string;
   evidence?: 'entry' | 'release';
   hash: string;
+  connectionId: string;
+  instanceId: number;
   connection: string;
   client: string;
   state: 'seeding' | 'downloading' | 'paused' | 'checking' | 'present';
@@ -137,6 +143,8 @@ export function presenceRows(
 
     return matchedHashes.map((hash: string) => ({
       hash,
+      connectionId: connection.id,
+      instanceId: client.id,
       connection: connection.name,
       client: client.name.slice(0, 80),
       state,
@@ -330,6 +338,93 @@ export async function addTorrent(
       error instanceof ReplyLost,
     );
   }
+}
+
+/** `attention`: qui added the torrent but left it paused, for example after a failed check. */
+export type CrossSeedOutcome = 'added' | 'exists' | 'attention';
+
+const CROSS_SEED_ADDED = new Set(['added', 'added_hardlink', 'added_reflink']);
+const CROSS_SEED_ATTENTION = new Set([
+  'alignment_failed',
+  'pause_failed',
+  'partial_pool_registration_error',
+]);
+const CROSS_SEED_FAILURES: Record<string, string> = {
+  no_match: 'qui found no matching torrent.',
+  rejected: 'qui rejected the match.',
+  blocked: "This torrent is on qui's blocklist.",
+  requires_hardlink_reflink: 'This needs hardlink or reflink mode in qui.',
+  below_threshold: 'Too little of the data matches.',
+  skipped_recheck: 'This needs a recheck, which qui is set to skip.',
+  skipped_recheck_fix_tag: 'This needs a recheck, which qui is set to skip.',
+  skipped_unsafe_pieces: 'The files do not match.',
+  content_mismatch: 'The files do not match.',
+  size_mismatch: 'The files do not match.',
+  path_conflict: 'The files conflict with an existing path.',
+};
+
+function crossSeedOutcome(data: unknown): CrossSeedOutcome {
+  const reply = data as { success?: unknown; results?: unknown } | null;
+  if (!reply || typeof reply.success !== 'boolean') {
+    throw new QuiGrabError(502, 'Unexpected response from qui.', true);
+  }
+  const statuses = (Array.isArray(reply.results) ? reply.results : []).map((row) =>
+    String(row?.status ?? ''),
+  );
+  if (statuses.some((status) => CROSS_SEED_ADDED.has(status))) return 'added';
+  if (statuses.some((status) => CROSS_SEED_ATTENTION.has(status))) return 'attention';
+  if (reply.success) return 'added';
+  if (statuses.includes('exists')) return 'exists';
+  const status = statuses[0] ?? 'no_match';
+  throw new QuiGrabError(
+    409,
+    Object.hasOwn(CROSS_SEED_FAILURES, status)
+      ? CROSS_SEED_FAILURES[status]!
+      : 'qui could not add it. Check the qui logs.',
+  );
+}
+
+/**
+ * Asks qui to add the torrent against data the client already has. qui matches the files and
+ * applies its own cross-seed settings (category, tags, resume). It answers after injecting, which
+ * can take longer than an ordinary request.
+ */
+export async function crossSeedTorrent(
+  connection: QuiConnection,
+  instanceId: number,
+  payload: QuiTorrentPayload,
+  postJson = postConnectionJson,
+): Promise<CrossSeedOutcome> {
+  if (payload.kind !== 'torrent') {
+    throw new QuiGrabError(400, 'Cross-seeding needs a torrent file, not a magnet link.');
+  }
+  let reply: unknown;
+  try {
+    reply = await postJson(
+      connection,
+      '/api/cross-seed/apply',
+      { torrentData: Buffer.from(payload.data).toString('base64'), instanceIds: [instanceId] },
+      { maxBytes: 8_388_608, timeoutMs: 60_000 },
+    );
+  } catch (error) {
+    if (error instanceof ConnectionHttpError) {
+      const { statusCode } = error;
+      if (statusCode === 429) throw new QuiGrabError(429, error.message);
+      if (statusCode === 401 || statusCode === 403) {
+        throw new QuiGrabError(502, 'The qui API key needs the Cross-seed run permission.');
+      }
+      if (statusCode === 404 || statusCode === 405) {
+        throw new QuiGrabError(502, 'This qui version cannot cross-seed through its API.');
+      }
+      if (statusCode === 400) throw new QuiGrabError(409, 'qui could not match this torrent.');
+      throw new QuiGrabError(502, `qui returned HTTP ${statusCode}.`);
+    }
+    if (error instanceof ReplyLost) {
+      throw new QuiGrabError(502, 'No reply from qui. It is safe to retry.', true);
+    }
+    throw new QuiGrabError(502, error instanceof Error ? error.message : 'Could not reach qui.');
+  }
+  return crossSeedOutcome(reply);
 }
 
 export class QuiFeatures {

@@ -6,6 +6,8 @@ export type Presence = {
   resultKey?: string;
   evidence?: 'entry' | 'release';
   hash: string;
+  connectionId?: string;
+  instanceId?: number;
   connection: string;
   client: string;
   state: string;

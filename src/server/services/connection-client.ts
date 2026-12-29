@@ -1,6 +1,6 @@
 import { validateBaseUrl } from '../lib/safe-url.js';
 import type { ConnectionRecord as Connection } from '../storage/integrations-store.js';
-import { pinnedRequest } from './pinned-http.js';
+import { pinnedRequest, ReplyLost } from './pinned-http.js';
 import { OriginPauses } from './upstream-policy.js';
 
 type ConnectionTarget = Pick<Connection, 'baseUrl' | 'apiKey'> & { kind?: Connection['kind'] };
@@ -130,6 +130,39 @@ export async function postConnectionForm(
     response.statusCode,
     `Service returned HTTP ${response.statusCode}.`,
   );
+}
+
+/**
+ * POSTs JSON whose effect must not be repeated blindly: the status is kept in the error, and
+ * `ReplyLost` passes through so the caller can say the request may have gone through.
+ */
+export async function postConnectionJson(
+  connection: ConnectionTarget,
+  path: string,
+  body: unknown,
+  { maxBytes, timeoutMs }: { maxBytes: number; timeoutMs: number },
+): Promise<unknown> {
+  const url = new URL(validateBaseUrl(connection.baseUrl) + path);
+  if (pauses.isPaused(url.origin)) throw new ConnectionHttpError(429, PAUSED_MESSAGE);
+  const payload = JSON.stringify(body);
+  const response = await pinnedRequest(url, {
+    method: 'POST',
+    headers: requestHeaders(connection, payload),
+    payload,
+    maxBytes,
+    timeoutMs,
+  });
+  if (response.statusCode === 429) {
+    pauses.pause(url.origin, String(response.headers['retry-after'] || '') || null);
+  }
+  if (response.statusCode !== 200) {
+    throw new ConnectionHttpError(response.statusCode, statusFailureMessage(response.statusCode));
+  }
+  try {
+    return JSON.parse(response.body.toString('utf8'));
+  } catch {
+    throw new ReplyLost(UNEXPECTED_RESPONSE_MESSAGE);
+  }
 }
 
 function describeQuiInstances(data: unknown): string {

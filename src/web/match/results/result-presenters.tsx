@@ -6,6 +6,7 @@ import {
   Fingerprint,
   Layers,
   LoaderCircle,
+  Sprout,
   ShieldCheck,
   Triangle,
   X,
@@ -182,7 +183,7 @@ export function IndexerIcon({ src }: { src?: string }) {
   );
 }
 
-type GrabTargetLabel = { kind: 'prowlarr' | 'qui'; label: string };
+type GrabTargetLabel = { kind: 'prowlarr' | 'qui'; label: string; crossSeed?: boolean };
 /** `unknown`: no usable reply, so the release may or may not have been sent. */
 export type GrabRowState =
   | { status: 'grabbing' | 'grabbed'; target: GrabTargetLabel }
@@ -190,6 +191,19 @@ export type GrabRowState =
 
 export function grabRowKey(row: Pick<Result, 'indexerId' | 'guid'>): string {
   return `${row.indexerId}:${row.guid}`;
+}
+
+/** A client that holds this release from another tracker, so it can be cross-seeded there. */
+function crossSeedMatch(matches: Presence[]): Presence | undefined {
+  const usable = matches.filter(
+    (match) =>
+      match.evidence === 'release' &&
+      match.connectionId &&
+      match.instanceId &&
+      match.state !== 'downloading' &&
+      match.state !== 'checking',
+  );
+  return usable.find((match) => match.state === 'seeding') ?? usable[0];
 }
 
 export function GrabButton({
@@ -211,7 +225,8 @@ export function GrabButton({
   state?: GrabRowState;
   targetLabel?: string;
   targetKind?: 'prowlarr' | 'qui';
-  onGrab: (row: Result) => void;
+  /** With a client that already has the release, cross-seeds it there instead of grabbing. */
+  onGrab: (row: Result, crossSeed?: Presence) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
@@ -243,7 +258,7 @@ export function GrabButton({
   const actionVerb = targetKind === 'qui' ? `Grab to ${targetLabel}` : `Grab via ${targetLabel}`;
 
   if (state?.status === 'grabbed') {
-    const sentLabel = `Sent to ${state.target.label}`;
+    const sentLabel = `${state.target.crossSeed ? 'Cross-seeded in' : 'Sent to'} ${state.target.label}`;
     return (
       <span className="grab-slot">
         <span
@@ -266,8 +281,12 @@ export function GrabButton({
           className="grab-icon-button is-busy"
           disabled
           aria-busy="true"
-          title={`Grabbing via ${state.target.label}…`}
-          aria-label={`Grabbing ${row.title} from ${displayName}`}
+          title={
+            state.target.crossSeed
+              ? `Cross-seeding in ${state.target.label}…`
+              : `Grabbing via ${state.target.label}…`
+          }
+          aria-label={`${state.target.crossSeed ? 'Cross-seeding' : 'Grabbing'} ${row.title} from ${displayName}`}
         >
           <LoaderCircle size={15} className="search-spinner" />
         </button>
@@ -322,32 +341,43 @@ export function GrabButton({
   const failure = state?.status === 'error' || state?.status === 'unknown' ? state : undefined;
   const isError = failure?.status === 'error';
   const failureText = maybeSent ? 'May already be sent' : failure?.error;
+  // After a failed ordinary grab the button stays a grab button.
+  const crossSeed =
+    failure && !failure.target.crossSeed ? undefined : crossSeedMatch(preferredMatches);
+  const crossSeedLabel = crossSeed && `Cross-seed in ${crossSeed.client}`;
 
   return (
     <span className="grab-slot" ref={slotRef}>
       <button
         type="button"
-        className={`grab-icon-button ${isError ? 'is-error' : needsConfirm ? 'is-warning' : ''}`}
+        className={`grab-icon-button ${isError ? 'is-error' : crossSeed ? 'is-cross-seed' : needsConfirm ? 'is-warning' : ''}`}
         title={
           isError
             ? `${failure?.error} · Click to retry`
-            : confirmDetail
-              ? `${actionVerb} · ${confirmDetail}`
-              : actionVerb
+            : crossSeedLabel
+              ? crossSeedLabel
+              : confirmDetail
+                ? `${actionVerb} · ${confirmDetail}`
+                : actionVerb
         }
         aria-label={
           isError
-            ? `Retry grab ${row.title} from ${displayName}`
-            : `${actionVerb}: ${row.title} from ${displayName}${needsConfirm ? ` (${confirmShortLabel})` : ''}`
+            ? `Retry ${crossSeed ? 'cross-seed' : 'grab'} ${row.title} from ${displayName}`
+            : crossSeedLabel
+              ? `${crossSeedLabel}: ${row.title} from ${displayName}`
+              : `${actionVerb}: ${row.title} from ${displayName}${needsConfirm ? ` (${confirmShortLabel})` : ''}`
         }
-        aria-expanded={needsConfirm ? confirming : undefined}
+        aria-expanded={needsConfirm && !crossSeed ? confirming : undefined}
         onClick={() => {
           setErrorDismissed(false);
-          if (needsConfirm) setConfirming((open) => !open);
+          if (crossSeed) {
+            setConfirming(false);
+            onGrab(row, crossSeed);
+          } else if (needsConfirm) setConfirming((open) => !open);
           else onGrab(row);
         }}
       >
-        <Download size={15} />
+        {crossSeed ? <Sprout size={15} /> : <Download size={15} />}
       </button>
 
       {confirming && needsConfirm && (
@@ -385,10 +415,10 @@ export function GrabButton({
           <button
             type="button"
             className="grab-popover-confirm"
-            aria-label={`Retry grab for ${row.title} from ${displayName}`}
+            aria-label={`${crossSeed ? 'Grab' : 'Retry grab for'} ${row.title} from ${displayName}${crossSeed ? ' instead' : ''}`}
             onClick={() => (needsConfirm ? setConfirming(true) : onGrab(row))}
           >
-            Retry
+            {crossSeed ? 'Grab instead' : 'Retry'}
           </button>
           <button
             type="button"

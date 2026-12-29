@@ -1,8 +1,11 @@
+import { ConnectionHttpError } from '../src/server/services/connection-client';
+import { ReplyLost } from '../src/server/services/pinned-http';
 import { preferredQuiMatches, hasQuiMatch } from '../src/qui-result';
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   QuiFeatures,
   quiSearchTerm,
+  crossSeedTorrent,
   presenceRows,
   validateHashes,
   matchQuiReleases,
@@ -37,6 +40,8 @@ it('exposes only exact-hash context and safe links, with no paths or credentials
   expect(rows).toEqual([
     {
       hash,
+      connectionId: 'qui',
+      instanceId: 2,
       connection: 'Main qui',
       client: 'Seedbox',
       state: 'seeding',
@@ -139,6 +144,8 @@ it('finds same releases without infohashes while rejecting other seasons and enc
   expect(matchQuiReleases([release], candidates, connection, { id: 1, name: 'Client' })).toEqual([
     {
       hash,
+      connectionId: 'qui',
+      instanceId: 1,
       connection: 'Main qui',
       client: 'Client',
       state: 'seeding',
@@ -285,4 +292,58 @@ it('searches qui with the most specific word of the title', () => {
   expect(quiSearchTerm('S01', [release])).toBe('S01');
   expect(quiSearchTerm('', [release])).toBe('The');
   expect(quiSearchTerm('', [])).toBeUndefined();
+});
+
+describe('crossSeedTorrent', () => {
+  const connection = { id: 'q', name: 'Seedbox', baseUrl: 'http://qui.test', apiKey: 'key' };
+  const torrent = { kind: 'torrent' as const, data: new Uint8Array([1, 2, 3]) };
+  const reply = (success: boolean, ...statuses: string[]) => ({
+    success,
+    results: statuses.map((status) => ({ instance_id: 2, success, status })),
+  });
+  const run = (answer: unknown) => crossSeedTorrent(connection, 2, torrent, async () => answer);
+  const fail = (error: Error) =>
+    crossSeedTorrent(connection, 2, torrent, async () => {
+      throw error;
+    });
+
+  it('sends the torrent to the chosen client', async () => {
+    const calls: unknown[] = [];
+    await crossSeedTorrent(connection, 2, torrent, async (_connection, path, body) => {
+      calls.push([path, body]);
+      return reply(true, 'added');
+    });
+    expect(calls).toEqual([['/api/cross-seed/apply', { torrentData: 'AQID', instanceIds: [2] }]]);
+  });
+
+  it.each([
+    [reply(true, 'added_hardlink'), 'added'],
+    [reply(false, 'exists'), 'exists'],
+    [reply(false, 'pause_failed'), 'attention'],
+    [reply(true, 'alignment_failed'), 'attention'],
+  ])('reads %j as %s', async (answer, outcome) => {
+    expect(await run(answer)).toBe(outcome);
+  });
+
+  it.each([
+    [reply(false, 'no_match'), /no matching torrent/],
+    [reply(false), /no matching torrent/],
+    [reply(false, 'content_mismatch'), /files do not match/],
+    [reply(false, 'something_new'), /Check the qui logs/],
+    [reply(false, 'constructor'), /Check the qui logs/],
+    [{}, /Unexpected response/],
+  ])('explains %j', async (answer, message) => {
+    await expect(run(answer)).rejects.toThrow(message);
+  });
+
+  it('explains missing permission, old versions and lost replies', async () => {
+    await expect(fail(new ConnectionHttpError(403, 'x'))).rejects.toThrow(/Cross-seed run/);
+    await expect(fail(new ConnectionHttpError(404, 'x'))).rejects.toThrow(/qui version/);
+    await expect(fail(new ReplyLost('x'))).rejects.toMatchObject({ uncertain: true });
+  });
+
+  it('refuses magnet links', async () => {
+    const magnet = { kind: 'magnet' as const, magnetUrl: 'magnet:?xt=1' };
+    await expect(crossSeedTorrent(connection, 2, magnet)).rejects.toThrow(/torrent file/);
+  });
 });

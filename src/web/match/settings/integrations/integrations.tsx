@@ -796,7 +796,7 @@ export function IntegrationsPanel() {
               </label>
               <span>
                 Grabbing to qui sends the torrent directly and requires a qui API key with Torrents
-                write permission.
+                write permission. Cross-seeding also needs Cross-seed run.
               </span>
               {failedGrabTargetSources.length > 0 && (
                 <small>

@@ -58,7 +58,8 @@ import { Button } from '../components/ui/button';
 import '../styles.css';
 import { authFetch, responseJson } from './auth/auth-client';
 import { ActivityPanel } from './results/activity';
-import { useQuiPresence } from './results/qui';
+import { useQuiPresence, type Presence } from './results/qui';
+import { SettingsToast, useToast } from '../components/ui/toast';
 import { grabRowKey, IndexerIcon, type GrabRowState } from './results/result-presenters';
 import './results/result-presenters.css';
 import { ResultsView } from './results/results';
@@ -518,7 +519,47 @@ function App() {
     );
   }, [results]);
 
-  async function grabRelease(row: Result): Promise<void> {
+  const { toast, notify, dismiss } = useToast(6000);
+
+  async function crossSeedRelease(row: Result, match: Presence): Promise<void> {
+    const key = grabRowKey(row);
+    const name = customNames[row.indexerId] || row.indexer;
+    const target = { kind: 'qui' as const, label: match.client, crossSeed: true };
+    const settle = (state: GrabRowState) => setGrabStates((prev) => ({ ...prev, [key]: state }));
+    settle({ status: 'grabbing', target });
+    try {
+      const response = await authFetch('/api/grab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guid: row.guid,
+          indexerId: row.indexerId,
+          title: row.title,
+          crossSeed: true,
+          target: {
+            kind: 'qui',
+            connectionId: match.connectionId,
+            instanceId: match.instanceId,
+          },
+        }),
+      });
+      const data = await responseJson(response);
+      if (!response.ok) throw new Error(data.error || 'Cross-seed failed.');
+      settle({ status: 'grabbed', target });
+      if (data.outcome === 'attention') {
+        notify(`${name}: added to ${match.client}, but needs attention in qui`, 'error');
+      } else if (data.outcome === 'exists') notify(`${name}: already in ${match.client}`);
+      else notify(`${name}: cross-seeded in ${match.client}`);
+    } catch (err) {
+      // Retrying is safe: qui recognises a torrent it already added.
+      const error = err instanceof Error ? err.message : 'Cross-seed failed.';
+      settle({ status: 'error', target, error });
+      notify(`${name}: ${error}`, 'error');
+    }
+  }
+
+  async function grabRelease(row: Result, crossSeed?: Presence): Promise<void> {
+    if (crossSeed) return crossSeedRelease(row, crossSeed);
     const key = grabRowKey(row);
     const target = { kind: grabTarget.kind, label: grabTargetLabel };
     const settle = (state: GrabRowState) => setGrabStates((prev) => ({ ...prev, [key]: state }));
@@ -928,6 +969,7 @@ function App() {
   return (
     <div className="match-app">
       <SaveStatus />
+      <SettingsToast toast={toast} onDismiss={dismiss} />
       <BackToTop />
 
       {page === 'search' && (
@@ -1243,7 +1285,7 @@ function App() {
             grabStates={grabStates}
             grabTargetLabel={grabTargetLabel}
             grabTargetKind={grabTarget.kind}
-            onGrab={(row) => void grabRelease(row)}
+            onGrab={(row, crossSeed) => void grabRelease(row, crossSeed)}
             textFilter={textFilter}
             onTextFilterChange={setTextFilter}
             filterPills={filterPills}

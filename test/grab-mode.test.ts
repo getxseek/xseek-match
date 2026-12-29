@@ -636,7 +636,11 @@ describe('GET /api/grab/targets and POST /api/grab with qui target', () => {
         body: Buffer.concat(chunks).toString('utf8'),
       });
       res.statusCode = addStatus;
-      res.end();
+      res.end(
+        req.url === '/api/cross-seed/apply'
+          ? JSON.stringify({ success: true, results: [{ instance_id: 1, status: 'added' }] })
+          : undefined,
+      );
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -766,6 +770,29 @@ describe('GET /api/grab/targets and POST /api/grab with qui target', () => {
     expect(qui.uploads[0]?.apiKey).toBe('qui-write-key');
     expect(qui.uploads[0]?.body).toContain('name="torrent"');
     expect(qui.uploads[0]?.body).toContain('TORRENT_DATA_BYTES');
+
+    const crossSeed = (target: unknown) =>
+      f.native(f.base + '/api/grab', {
+        method: 'POST',
+        headers: f.authHeaders(),
+        body: JSON.stringify({
+          guid: torrentRow!.guid,
+          indexerId: torrentRow!.indexerId,
+          title: torrentRow!.title,
+          crossSeed: true,
+          target,
+        }),
+      });
+    expect((await crossSeed({ kind: 'prowlarr' })).status).toBe(400);
+    const crossSeeded = await crossSeed({ kind: 'qui', connectionId, instanceId: 1 });
+    expect(await crossSeeded.json()).toEqual({ ok: true, outcome: 'added' });
+    const applied = qui.uploads.pop()!;
+    expect(applied.url).toBe('/api/cross-seed/apply');
+    expect(applied.apiKey).toBe('qui-write-key');
+    expect(JSON.parse(applied.body)).toEqual({
+      torrentData: Buffer.from('TORRENT_DATA_BYTES').toString('base64'),
+      instanceIds: [1],
+    });
 
     // 2. Magnet urls field fallback
     const magnetGrab = await f.native(f.base + '/api/grab', {

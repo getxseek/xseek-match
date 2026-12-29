@@ -5,7 +5,7 @@ import { authFetch } from '../../auth/auth-client';
 
 type AppInfo = {
   version: string;
-  commit: string;
+  commit: string | null;
   modified: boolean;
   mode: string;
   startedAt: number;
@@ -79,7 +79,14 @@ export function InfoPanel() {
                 ['Author', 'Hori'],
                 ['Copyright', `© ${new Date().getFullYear()} hori`],
                 ['Version', info.version],
-                ['Commit', `${info.commit}${info.modified ? ' · local changes' : ''}`],
+                ...(info.commit
+                  ? [
+                      [
+                        'Commit',
+                        `${info.commit}${info.modified ? ' · local changes' : ''}`,
+                      ] satisfies InfoCard['rows'][number],
+                    ]
+                  : []),
                 ['Mode', info.mode],
                 ['License', 'AGPL-3.0-or-later'],
                 [

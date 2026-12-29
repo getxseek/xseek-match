@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { XSEEK_VERSION } from '../../version.js';
 
 export interface GitStatus {
-  commit: string;
+  /** Null outside a git checkout, such as in the published image. */
+  commit: string | null;
   modified: boolean;
 }
 
@@ -21,7 +22,7 @@ export function readGitStatus(): GitStatus {
     );
     return { commit, modified };
   } catch {
-    return { commit: 'Unavailable', modified: false };
+    return { commit: null, modified: false };
   }
 }
 

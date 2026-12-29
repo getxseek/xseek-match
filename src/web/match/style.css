@@ -228,44 +228,77 @@ h2 span {
   color: var(--paper);
   background: var(--gray-24);
 }
-.result-sort {
+.select-menu {
   position: relative;
+  flex-shrink: 0;
+}
+.select-menu-trigger {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
-  color: var(--gray-88);
-}
-.result-sort > svg {
-  position: absolute;
-  left: 10px;
-  pointer-events: none;
-}
-.result-sort > svg:last-child {
-  left: auto;
-  right: 9px;
-}
-.result-sort select {
-  appearance: none;
+  gap: 7px;
   height: 31px;
-  padding: 0 27px 0 29px;
+  padding: 0 9px 0 10px;
   border: 1px solid var(--gray-25);
   border-radius: 9px;
   background: transparent;
   color: var(--gray-cc);
   font: inherit;
   font-size: 12px;
-  cursor: pointer;
 }
-.result-sort select:hover {
+.select-menu-trigger > svg {
+  color: var(--gray-88);
+}
+.select-menu-trigger:hover {
   border-color: var(--gray-38);
 }
-.result-sort select:focus-visible {
+.select-menu-trigger[aria-expanded='true'] {
+  border-color: var(--gray-55);
+  background: var(--gray-10);
+}
+.select-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: max(100%, 130px);
+  padding: 4px;
+  border: 1px solid var(--gray-2a);
+  border-radius: 10px;
+  background: var(--gray-10);
+  box-shadow: 0 8px 24px rgb(0 0 0 / calc(46.67% * var(--shadow-strength)));
+}
+.select-menu-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--gray-cc);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.select-menu-list button:is(:hover, :focus-visible) {
+  background: var(--gray-22);
+  color: var(--foreground);
+}
+.select-menu-list button[aria-checked='true'] {
+  color: var(--foreground);
+}
+.select-menu-list button > svg {
+  color: var(--primary-text);
+}
+.select-menu-trigger:focus-visible,
+.select-menu-list button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.result-sort option {
-  background: var(--gray-10);
-  color: var(--foreground);
+.select-menu-list button:focus-visible {
+  outline-offset: -2px;
 }
 .match-note {
   color: var(--gray-88);
@@ -2371,6 +2404,9 @@ html {
 .settings-toast > svg {
   color: var(--positive-text);
   flex-shrink: 0;
+}
+.settings-toast.is-error > svg {
+  color: var(--danger-text);
 }
 .settings-toast > button {
   display: flex;

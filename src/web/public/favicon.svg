@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="xseek match">
+  <rect width="64" height="64" rx="15" fill="#0C0C0C"/>
+  <rect width="62" height="62" x="1" y="1" rx="14" stroke="#262626" stroke-width="1.5" fill="none"/>
+  <text x="18" y="40.5" font-family="Geist, Inter, -apple-system, &quot;Segoe UI&quot;, Helvetica, Arial, sans-serif" font-size="34" font-weight="800" fill="#FFFFFF" text-anchor="middle">x</text>
+  <text x="41" y="40.5" font-family="Geist, Inter, -apple-system, &quot;Segoe UI&quot;, Helvetica, Arial, sans-serif" font-size="34" font-weight="800" fill="#E5484D" text-anchor="middle">m</text>
+</svg>
