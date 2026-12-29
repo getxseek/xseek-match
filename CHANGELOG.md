@@ -2,7 +2,7 @@
 
 All notable changes to xseek match will be documented in this file.
 
-## Unreleased
+## 0.6.0 - 2026-12-29
 
 ### Added
 - Sort results by score, best, xseeds or seeders. Your choice is remembered. Score is the default, with ties going to the release on more trackers. Best puts low-quality releases last, then sorts by number of trackers, score and seeders. Without quality tiers, Best is the default.
