@@ -4,6 +4,9 @@ All notable changes to xseek match will be documented in this file.
 
 ## Unreleased
 
+### Added
+- Two more image tags: `next` is the latest release candidate, and `edge` is the newest commit on `main`. Edge images show their commit on the Info page.
+
 ### Changed
 - The seed size goal and grab target menus, checkboxes, number fields and disclosure arrows follow the theme.
 - Run now in Tasks shows a spinner, then whether the task succeeded.

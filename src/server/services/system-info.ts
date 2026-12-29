@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { XSEEK_VERSION } from '../../version.js';
 
 export interface GitStatus {
-  /** Null outside a git checkout, such as in the published image. */
+  /** Null in release images: only a git checkout or an edge image knows its commit. */
   commit: string | null;
   modified: boolean;
 }
 
-export function readGitStatus(): GitStatus {
+export function readGitStatus(imageCommit = process.env.XSEEK_COMMIT): GitStatus {
+  if (imageCommit && /^[0-9a-f]{7,40}$/.test(imageCommit)) {
+    return { commit: imageCommit.slice(0, 7), modified: false };
+  }
   try {
     const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
       encoding: 'utf8',
