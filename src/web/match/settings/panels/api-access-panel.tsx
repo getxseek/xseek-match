@@ -1,4 +1,14 @@
-import { Ban, Check, Copy, EyeOff, KeyRound, PlugZap, Plus, ShieldX } from 'lucide-react';
+import {
+  ChevronRight,
+  Ban,
+  Check,
+  Copy,
+  EyeOff,
+  KeyRound,
+  PlugZap,
+  Plus,
+  ShieldX,
+} from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { API_SCOPES, type ApiScope, type PublicApiKey } from '../../../../contracts/api-v1';
 import { Button } from '../../../components/ui/button';
@@ -181,8 +191,11 @@ export function ApiAccessPanel() {
               Hide key
             </Button>
           </div>
-          <details className="api-request-example">
-            <summary>Example request</summary>
+          <details className="api-request-example disclosure">
+            <summary>
+              <ChevronRight size={13} aria-hidden="true" />
+              Example request
+            </summary>
             <pre>{`curl -H "Authorization: Bearer $MATCH_API_KEY" "${location.origin}/api/v1/me"`}</pre>
           </details>
         </div>

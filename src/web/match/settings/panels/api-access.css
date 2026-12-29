@@ -73,10 +73,7 @@
 .api-access-scopes input,
 .api-access-check input {
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
-  margin: 2px 0 0;
-  accent-color: var(--primary);
+  margin: 1px 0 0;
 }
 .api-access-scopes code {
   display: block;
@@ -158,9 +155,6 @@
 .api-request-example {
   font-size: 12px;
   color: var(--gray-aa);
-}
-.api-request-example summary {
-  cursor: pointer;
 }
 .api-request-example pre {
   white-space: pre-wrap;

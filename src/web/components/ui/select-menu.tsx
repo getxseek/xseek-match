@@ -1,5 +1,12 @@
-import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 
 /** A themed replacement for a short `<select>`, whose own popup ignores the page's colours. */
 export function SelectMenu<T extends string>({
@@ -12,7 +19,8 @@ export function SelectMenu<T extends string>({
   label: string;
   icon?: ReactNode;
   value: T;
-  options: readonly { value: T; label: string }[];
+  /** `detail` is shown in its own right-aligned column. */
+  options: readonly { value: T; label: string; detail?: string }[];
   onChange: (value: T) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -20,6 +28,19 @@ export function SelectMenu<T extends string>({
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const selected = options.find((option) => option.value === value);
+  const selectedLabel = selected
+    ? [selected.label, selected.detail].filter(Boolean).join(' · ')
+    : value;
+
+  // Opens upwards near the bottom of the page, and leftwards near the right edge.
+  useLayoutEffect(() => {
+    if (!open || !root.current || !menu.current) return;
+    const anchor = root.current.getBoundingClientRect();
+    const list = menu.current.getBoundingClientRect();
+    const below = window.innerHeight - anchor.bottom;
+    menu.current.classList.toggle('is-above', list.height + 12 > below && anchor.top > below);
+    menu.current.classList.toggle('is-end', anchor.left + list.width + 8 > window.innerWidth);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +84,7 @@ export function SelectMenu<T extends string>({
         className="select-menu-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${label}: ${selected?.label ?? value}`}
+        aria-label={`${label}: ${selectedLabel}`}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -72,7 +93,7 @@ export function SelectMenu<T extends string>({
         }}
       >
         {icon}
-        <span>{selected?.label ?? value}</span>
+        <span>{selectedLabel}</span>
         <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
@@ -96,7 +117,7 @@ export function SelectMenu<T extends string>({
               }}
             >
               <span>{option.label}</span>
-              {option.value === value && <Check size={13} aria-hidden="true" />}
+              {option.detail && <span className="select-menu-detail">{option.detail}</span>}
             </button>
           ))}
         </div>

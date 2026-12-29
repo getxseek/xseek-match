@@ -367,14 +367,13 @@ function App() {
               kind?: string;
               connectionId?: string;
               instanceId?: number;
-              connectionName?: string;
               instanceName?: string;
             }) =>
               target.kind === 'qui' &&
               target.connectionId === grabTarget.connectionId &&
               target.instanceId === grabTarget.instanceId,
           );
-          setQuiTargetLabel(match ? `${match.connectionName} — ${match.instanceName}` : 'qui');
+          setQuiTargetLabel(match?.instanceName || 'qui');
         })
         .catch(() => {});
     };

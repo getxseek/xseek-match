@@ -118,6 +118,7 @@
 }
 .integration-kind-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 20px;
 }
@@ -384,29 +385,14 @@
   font-weight: 500;
   color: var(--gray-dd);
 }
-.grab-target-select {
-  height: 32px;
+.integration-grab-target .select-menu {
   max-width: 280px;
-  padding: 0 10px;
-  border: 1px solid var(--gray-29);
-  border-radius: 6px;
-  background: var(--gray-10);
-  color: var(--gray-dd);
-  font: inherit;
-  font-size: 12px;
-}
-.grab-target-select:hover {
-  border-color: var(--gray-44);
-}
-.grab-target-select:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 @media (max-width: 700px) {
   .integration-logo-spacer {
     display: none;
   }
-  .grab-target-select {
+  .integration-grab-target .select-menu {
     max-width: 100%;
   }
 }

@@ -234,6 +234,7 @@ h2 span {
 }
 .select-menu-trigger {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 7px;
   height: 31px;
@@ -245,7 +246,13 @@ h2 span {
   font: inherit;
   font-size: 12px;
 }
+.select-menu-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .select-menu-trigger > svg {
+  flex-shrink: 0;
   color: var(--gray-88);
 }
 .select-menu-trigger:hover {
@@ -261,18 +268,30 @@ h2 span {
   left: 0;
   z-index: 30;
   display: grid;
+  width: max-content;
   min-width: max(100%, 130px);
+  max-width: calc(100vw - 32px);
+  max-height: min(400px, 50dvh);
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--gray-2a);
   border-radius: 10px;
   background: var(--gray-10);
   box-shadow: 0 8px 24px rgb(0 0 0 / calc(46.67% * var(--shadow-strength)));
 }
+.select-menu-list.is-above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.select-menu-list.is-end {
+  right: 0;
+  left: auto;
+}
 .select-menu-list button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
+  min-width: 0;
   padding: 7px 9px;
   border: 0;
   border-radius: 6px;
@@ -286,11 +305,20 @@ h2 span {
   background: var(--gray-22);
   color: var(--foreground);
 }
-.select-menu-list button[aria-checked='true'] {
-  color: var(--foreground);
-}
-.select-menu-list button > svg {
+.select-menu-list button[aria-checked='true'],
+.select-menu-list button[aria-checked='true'] .select-menu-detail {
   color: var(--primary-text);
+}
+.select-menu-list button[aria-checked='true'] {
+  background: color-mix(in srgb, var(--primary) 9.41%, transparent);
+  font-weight: 500;
+}
+.select-menu-detail {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--gray-99);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .select-menu-trigger:focus-visible,
 .select-menu-list button:focus-visible {
@@ -825,18 +853,6 @@ footer span {
   color: var(--muted-foreground);
   font-size: 11px;
 }
-.search-filters select {
-  font: inherit;
-  font-size: 12px;
-  color: var(--foreground);
-  background: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px;
-}
-.search-filters select:focus-visible {
-  outline: 1px solid var(--primary);
-}
 
 .filter-anchor {
   position: relative;
@@ -1280,8 +1296,7 @@ footer span {
   margin-bottom: 12px;
 }
 .cache-config input,
-.log-controls input,
-.log-controls select {
+.log-controls input {
   background: var(--card);
   color: var(--foreground);
   border: 1px solid var(--border);
@@ -2151,6 +2166,23 @@ html {
 .task-card .task-heading button {
   flex-shrink: 0;
 }
+.run-button {
+  min-width: 92px;
+}
+.run-button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-button[data-state='running'] {
+  cursor: progress;
+}
+.run-button[data-state='done'] svg {
+  color: var(--positive);
+}
+.run-button[data-state='failed'] svg {
+  color: var(--danger-text);
+}
 
 .settings-content {
   min-width: 0;
@@ -2308,6 +2340,7 @@ html {
 
 .strict-arr-setting {
   display: flex;
+  padding-right: 20px;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -2343,8 +2376,6 @@ html {
   border-color: var(--gray-77);
 }
 .deviation-stepper input {
-  appearance: textfield;
-  -moz-appearance: textfield;
   width: 0;
   flex: 1;
   min-width: 0;
@@ -2356,11 +2387,6 @@ html {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   outline: none;
-}
-.deviation-stepper input::-webkit-inner-spin-button,
-.deviation-stepper input::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
 }
 .deviation-stepper button {
   display: flex;
@@ -2911,14 +2937,9 @@ html {
   font-size: 12px;
   color: var(--gray-99);
 }
-.indexer-goal select {
-  max-width: 100%;
-  padding: 3px 6px;
-  border: 1px solid var(--gray-33);
+.indexer-goal .select-menu-trigger {
+  height: 27px;
   border-radius: 6px;
-  background: var(--gray-11);
-  color: var(--foreground);
-  font: inherit;
 }
 .best-pick {
   display: inline-flex;
