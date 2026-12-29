@@ -2,7 +2,7 @@
 
 All notable changes to xseek match will be documented in this file.
 
-## Unreleased
+## 0.5.1 - 2026-12-29
 
 ### Fixed
 - Retrying a failed settings save no longer overwrites a newer edit.
