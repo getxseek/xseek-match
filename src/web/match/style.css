@@ -1256,7 +1256,7 @@ footer span {
 @media (max-width: 600px) {
   .info-card dl > div {
     grid-template-columns: 110px minmax(0, 1fr);
-    padding: 12px;
+    padding: 12px 20px;
   }
 }
 
@@ -2359,6 +2359,18 @@ html {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 5px;
+  padding: 12px 0;
+}
+@media (max-width: 600px) {
+  .strict-arr-setting:has(.tier-chips) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .strict-arr-setting .tier-chips {
+    justify-content: flex-start;
+    padding: 0 0 18px 20px;
+  }
 }
 
 .deviation-stepper {

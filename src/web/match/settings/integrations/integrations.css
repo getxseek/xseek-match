@@ -96,7 +96,7 @@
   background: color-mix(in srgb, var(--paper) 3.14%, transparent);
   color: var(--gray-ee);
 }
-.integration-row-actions .indexer-toggle {
+.integration-row-actions .indexer-toggle:not(:last-child) {
   margin-right: 6px;
 }
 .integration-editor {

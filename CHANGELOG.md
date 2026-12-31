@@ -14,6 +14,9 @@ All notable changes to xseek match will be documented in this file.
 
 ### Fixed
 - The switches in Matching settings no longer touch the edge of their card.
+- The tier profile buttons in Matching settings no longer touch the lines around them.
+- Info and Tasks rows line up with their headings on phones.
+- The switches in Integrations line up with the grab target menu.
 - The service buttons in Add integration no longer overflow on phones.
 
 ## 0.7.0 - 2026-12-29
