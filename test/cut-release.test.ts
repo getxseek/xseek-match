@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -173,9 +173,14 @@ describe('cut-release CLI', () => {
   it('writes all four files, or none when one is wrong', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-release-'));
     try {
-      for (const file of ['package.json', 'package-lock.json']) cpSync(file, join(dir, file));
+      // A fixed version, so the result does not depend on the one in the repository.
       mkdirSync(join(dir, 'src'));
-      cpSync('src/version.ts', join(dir, 'src/version.ts'));
+      for (const [file, set] of [
+        ['package.json', setPackageVersion],
+        ['package-lock.json', setLockVersion],
+        ['src/version.ts', setVersionTs],
+      ] as const)
+        writeFileSync(join(dir, file), set(readFileSync(file, 'utf8'), '1.2.3'));
       writeFileSync(join(dir, 'CHANGELOG.md'), changelog('## Unreleased', '', '- A fix.', ''));
       const run = (...args: string[]) =>
         execFileSync(process.execPath, [join(process.cwd(), 'scripts/cut-release.ts'), ...args], {
@@ -183,9 +188,7 @@ describe('cut-release CLI', () => {
           encoding: 'utf8',
           stdio: 'pipe',
         });
-      const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
-      const [major, minor] = version.split('.');
-      const next = `${major}.${Number(minor) + 1}.0`;
+      const next = '1.3.0';
 
       expect(run('--bump', 'minor', '--date', '2026-12-01')).toBe(
         `version=${next}\ntag=v${next}\n`,
