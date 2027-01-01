@@ -2,7 +2,7 @@
 
 All notable changes to xseek match will be documented in this file.
 
-## Unreleased
+## 0.8.0-rc.1 - 2027-01-01
 
 ### Added
 - Two more image tags: `next` is the latest release candidate, and `edge` is the newest commit on `main`. Edge images show their commit on the Info page.
