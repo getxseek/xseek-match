@@ -6,6 +6,10 @@ All notable changes to xseek match will be documented in this file.
 
 ### Added
 - Two more image tags: `next` is the latest release candidate, and `edge` is the newest commit on `main`. Edge images show their commit on the Info page.
+- AI assistants can connect over MCP at `/mcp` to search your trackers, look up titles and check your accounts and torrent clients. It uses API keys. See the [MCP guide](docs/api/mcp.md).
+- The API can group copies of a release, read tracker accounts from Yata, check whether releases are already in qui, and report tracker overlap. Accounts, torrent clients and overlap have their own permissions, so create a new key to use them.
+- The API and MCP can find releases to cross-seed, and can grab and cross-seed them. This needs a key with the new grab permission, and Grab mode turned on.
+- API searches take `refresh` to skip the cache.
 
 ### Changed
 - The seed size goal and grab target menus, checkboxes, number fields and disclosure arrows follow the theme.

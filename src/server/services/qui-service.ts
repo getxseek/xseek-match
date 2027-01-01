@@ -45,7 +45,7 @@ type QuiClient = {
   name: string;
 };
 
-type QuiPresence = {
+export type QuiPresence = {
   resultKey?: string;
   evidence?: 'entry' | 'release';
   hash: string;
@@ -57,7 +57,7 @@ type QuiPresence = {
   url: string;
 };
 
-type QuiRelease = {
+export type QuiRelease = {
   key: string;
   title: string;
   size: number;

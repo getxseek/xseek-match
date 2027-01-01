@@ -25,6 +25,7 @@ import {
   crossSeedTorrent,
   type CrossSeedOutcome,
   type QuiGrabTarget,
+  type QuiRelease,
   type QuiTorrentPayload,
 } from './qui-service.js';
 import { SonarrAliases } from './sonarr-aliases.js';
@@ -217,6 +218,11 @@ export class Integrations {
     payload: QuiTorrentPayload,
   ): Promise<CrossSeedOutcome> {
     return crossSeedTorrent(connection, instanceId, payload);
+  }
+
+  /** Torrents in qui that match these releases by tracker page, or by name and size. */
+  findInQui(releases: QuiRelease[], title: string) {
+    return this.qui.releasePresence(this.quiConnections(), releases, title);
   }
 
   private async trackerAccounts() {

@@ -1,7 +1,10 @@
 import { openDatabase } from './storage/migrations.js';
 import { ApiKeys } from './services/api-key-service.js';
+import { GrabService } from './services/grab-service.js';
 import { SearchService } from './services/search-service.js';
+import { ApiOperations } from './services/api-v1-operations.js';
 import { registerApiV1Routes } from './routes/api-v1-routes.js';
+import { registerMcpRoute } from './routes/mcp-route.js';
 import { join } from 'node:path';
 import type { Router } from './routes/router.js';
 import { createAtRestCipherFromEnv } from './lib/crypto-at-rest.js';
@@ -151,17 +154,28 @@ export function installApi(
     activeSearches,
   };
   const searchService = new SearchService(searchOptions);
-  registerSearchRoute(router, { ...searchOptions, preferences, integrations }, searchService);
+  const grabOptions = { ...searchOptions, preferences, integrations };
+  const grabs = new GrabService(grabOptions);
+  registerSearchRoute(router, grabOptions, searchService, grabs);
   const keyDb = openDatabase(sqlitePath);
-  registerApiV1Routes(router, {
-    keys: new ApiKeys(keyDb),
+  const keys = new ApiKeys(keyDb);
+  const machineOptions = {
+    keys,
     logger,
-    search: searchService,
-    integrations,
-    prowlarr: prowlarrService,
-    configured: !!(prowlarrUrl && env.PROWLARR_API_KEY),
+    operations: new ApiOperations({
+      keys,
+      search: searchService,
+      grabs,
+      integrations,
+      prowlarr: prowlarrService,
+      statistics,
+      preferences,
+      configured: !!(prowlarrUrl && env.PROWLARR_API_KEY),
+    }),
     enabled: env.API_V1_ENABLED !== 'false',
-  });
+  };
+  registerApiV1Routes(router, machineOptions);
+  registerMcpRoute(router, machineOptions);
 
   let closeFlight: Promise<void> | undefined;
   return () =>

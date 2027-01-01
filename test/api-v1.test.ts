@@ -1,128 +1,15 @@
 import { ApiKeyStore } from '../src/server/storage/api-key-store';
 import { Integrations } from '../src/server/services/integrations-service';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { createApp } from '../src/server/http';
 import { ApiKeys } from '../src/server/services/api-key-service';
-import { parseApiSearch } from '../src/server/routes/api-v1-routes';
+import { parseApiSearch } from '../src/server/services/api-v1-operations';
 import { SearchService } from '../src/server/services/search-service';
 import { ProwlarrService } from '../src/server/services/prowlarr-service';
 import { SearchCacheStore } from '../src/server/storage/search-cache-store';
-
-const cleanups: Array<() => Promise<void>> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) await cleanup();
-  vi.restoreAllMocks();
-});
-const scopes = ['search:read', 'titles:read', 'indexers:read'];
-async function fixture(
-  onSearch?: (signal?: AbortSignal | null) => Promise<Response | void>,
-  resultIndexerIds = [1],
-) {
-  const dir = mkdtempSync(join(tmpdir(), 'match-v1-'));
-  const origin = 'http://127.0.0.1:5198';
-  const native = globalThis.fetch;
-  let upstreamCalls = 0;
-  const searchUrls: URL[] = [];
-  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    if (URL.canParse(String(url)) && new URL(String(url)).host === 'api-fixture.test') {
-      if (String(url).includes('/indexer'))
-        return Response.json([
-          {
-            id: 1,
-            name: 'Fixture',
-            enable: true,
-            supportsSearch: true,
-            protocol: 'torrent',
-            indexerUrls: ['https://private-tracker.test'],
-          },
-        ]);
-      upstreamCalls++;
-      searchUrls.push(new URL(String(url)));
-      const response = await onSearch?.(init?.signal);
-      if (response) return response;
-      return Response.json(
-        resultIndexerIds.map((indexerId) => ({
-          protocol: 'torrent',
-          guid: 'https://tracker.test/download?passkey=NEVER_EXPOSE',
-          downloadUrl: 'NEVER_EXPOSE',
-          indexerId,
-          indexer: `Fixture ${indexerId}`,
-          infoHash: '0123456789abcdef0123456789abcdef01234567',
-          title: 'Show.S01',
-          size: 100,
-          infoUrl: 'https://tracker.test/details.php?id=1&passkey=NEVER_EXPOSE',
-        })),
-      );
-    }
-    return native(url, init);
-  });
-  const app = createApp(
-    {
-      APP_ORIGIN: origin,
-      PROWLARR_BASE_URL: 'http://api-fixture.test',
-      PROWLARR_API_KEY: 'NEVER_EXPOSE',
-    },
-    dir,
-    dir,
-  );
-  await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
-  cleanups.push(async () => {
-    await new Promise<void>((resolve) => app.close(() => resolve()));
-    await app.drain();
-    spy.mockRestore();
-    rmSync(dir, { recursive: true, force: true });
-  });
-  const setup = await native(base + '/api/auth/setup', {
-    method: 'POST',
-    headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'owner', password: 'fixture-password' }),
-  });
-  const cookie = setup.headers.get('set-cookie')!.split(';')[0]!;
-  const csrf = (await setup.json()).csrf;
-  const headers = {
-    Origin: origin,
-    Cookie: cookie,
-    'X-CSRF-Token': csrf,
-    'Content-Type': 'application/json',
-  };
-  const manage = (input: object, overrides = {}) =>
-    native(base + '/api/auth/keys', {
-      method: 'POST',
-      headers: { ...headers, ...overrides },
-      body: JSON.stringify(input),
-    });
-  const created = await manage({
-    action: 'create',
-    name: 'consumer',
-    scopes,
-    password: 'fixture-password',
-  });
-  expect(created.status).toBe(201);
-  const { token, key } = await created.json();
-  const request = (path: string, init: RequestInit = {}, credential: string = token) =>
-    native(base + path, {
-      ...init,
-      headers: { Authorization: `Bearer ${credential}`, ...init.headers },
-    });
-  return {
-    app,
-    dir,
-    native,
-    base,
-    request,
-    manage,
-    token,
-    key,
-    headers,
-    upstreamCalls: () => upstreamCalls,
-    searchUrls,
-  };
-}
+import { API_SCOPES as scopes } from '../src/contracts/api-v1';
+import { machineApiFixture as fixture } from './machine-api-fixture';
 
 describe('API v1 boundary', () => {
   it('accepts only bearer keys and never falls back to owner cookies or grants internal access', async () => {
@@ -377,7 +264,7 @@ describe('API v1 boundary', () => {
     const post = (body: string, path = '/api/v1/search') =>
       f.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
     expect((await post('{bad')).status).toBe(400);
-    expect((await post(JSON.stringify({ query: 'Show', refresh: true }))).status).toBe(400);
+    expect((await post(JSON.stringify({ query: 'Show', unknown: true }))).status).toBe(400);
     expect((await post(JSON.stringify({ query: 'x'.repeat(20_000) }))).status).toBe(413);
     expect((await post('{"query":"Show","indexerIds":[999]}')).status).toBe(400);
     expect((await post('{"query":"Show","mediaType":"tv"}', '/api/v1/titles/lookup')).status).toBe(
@@ -663,4 +550,148 @@ it('rejects key creation when owner credentials change between verification and 
   expect(response.status).toBe(401);
   const listing = await api.native(api.base + '/api/auth/keys', { headers: api.headers });
   expect((await listing.json()).keys).toHaveLength(1);
+});
+
+describe('API v1 read-only additions', () => {
+  const post = (body: object): RequestInit => ({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const connect = (...kinds: string[]) =>
+    vi
+      .spyOn(Integrations.prototype, 'list')
+      .mockReturnValue(
+        kinds.map((kind) => ({ kind, enabled: true })) as ReturnType<Integrations['list']>,
+      );
+
+  it('groups copies of a release and shares the cache with a flat search', async () => {
+    const f = await fixture(undefined, [1, 2]);
+    const response = await f.request('/api/v1/search/groups', post({ query: 'Show' }));
+    expect(response.status).toBe(200);
+    const { data, meta } = await response.json();
+    expect(data.groups).toHaveLength(1);
+    expect(data.groups[0]).toMatchObject({ title: 'Show.S01', evidence: 'hash', indexerCount: 2 });
+    expect(data.groups[0].releases).toHaveLength(2);
+    expect(data.groups[0].releases[0].freeleech).toBe(false);
+    expect(meta).toMatchObject({ totalGroups: 1, totalReleases: 2, truncated: false });
+    expect(JSON.stringify(data)).not.toContain('NEVER_EXPOSE');
+    const flat = await (await f.request('/api/v1/search', post({ query: 'Show' }))).json();
+    expect(flat.meta.cached).toBe(true);
+    expect(f.upstreamCalls()).toBe(1);
+    expect(
+      (await f.request('/api/v1/search/groups', post({ query: 'Show', limit: 201 }))).status,
+    ).toBe(400);
+  });
+
+  it('gives each new operation its own scope', async () => {
+    const f = await fixture();
+    const old = await (
+      await f.manage({
+        action: 'create',
+        name: 'older key',
+        scopes: ['search:read', 'titles:read', 'indexers:read'],
+        password: 'fixture-password',
+      })
+    ).json();
+    for (const [path, init] of [
+      ['/api/v1/accounts', {}],
+      ['/api/v1/torrents/presence', post({ hashes: ['0'.repeat(40)] })],
+      ['/api/v1/statistics/overlap', {}],
+    ] as const) {
+      const response = await f.request(path, init, old.token);
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe('insufficient_scope');
+    }
+  });
+
+  it('returns tracker accounts without connection details', async () => {
+    const f = await fixture();
+    expect((await f.request('/api/v1/accounts')).status).toBe(503);
+    connect('yata');
+    const execute = vi.spyOn(Integrations.prototype, 'execute').mockResolvedValue({
+      accounts: [
+        {
+          indexerId: 1,
+          connection: 'PRIVATE_SOURCE',
+          name: 'Fixture',
+          status: 'ok',
+          ratio: 2.5,
+          updatedAt: 1_700_000_000,
+        },
+      ],
+      unmatched: [{ connection: 'PRIVATE_SOURCE', name: 'Elsewhere' }],
+      failed: ['PRIVATE_SOURCE'],
+    });
+    const body = await (await f.request('/api/v1/accounts')).json();
+    expect(body.data.accounts).toEqual([
+      { indexerId: 1, name: 'Fixture', status: 'ok', ratio: 2.5, updatedAt: 1_700_000_000_000 },
+    ]);
+    expect(body.meta.warnings.map((warning: { code: string }) => warning.code)).toEqual([
+      'accounts_partial',
+      'accounts_unmatched',
+    ]);
+    expect(JSON.stringify(body)).not.toContain('PRIVATE_');
+    execute.mockResolvedValue({ accounts: [], unmatched: [], failed: ['PRIVATE_SOURCE'] });
+    expect((await f.request('/api/v1/accounts')).status).toBe(502);
+  });
+
+  it('checks torrents by hash and by release without exposing client addresses', async () => {
+    const f = await fixture();
+    const hash = '0'.repeat(40);
+    const presence = (body: object) => f.request('/api/v1/torrents/presence', post(body));
+    expect((await presence({ hashes: [hash] })).status).toBe(503);
+    connect('qui');
+    const match = {
+      hash,
+      client: 'Box',
+      state: 'seeding',
+      connection: 'PRIVATE_SOURCE',
+      url: 'http://PRIVATE_HOST',
+    };
+    const execute = vi
+      .spyOn(Integrations.prototype, 'execute')
+      .mockImplementation(async (input) =>
+        input.action === 'presence'
+          ? { matches: [match], failed: 1 }
+          : { matches: [{ ...match, resultKey: '0', evidence: 'release' }], failed: 0 },
+      );
+    const body = await (
+      await presence({
+        hashes: [hash],
+        title: 'Show',
+        releases: [{ title: 'Show.S01', size: 100 }],
+      })
+    ).json();
+    expect(body.data.matches).toEqual([
+      { evidence: 'hash', hash, client: 'Box', state: 'seeding' },
+      { evidence: 'release', release: 0, hash, client: 'Box', state: 'seeding' },
+    ]);
+    expect(body.meta.warnings[0].code).toBe('presence_partial');
+    expect(JSON.stringify(body)).not.toContain('PRIVATE_');
+    execute.mockClear();
+    for (const invalid of [
+      {},
+      { hashes: ['nope'] },
+      { hashes: [] },
+      { releases: [{ title: 'Show.S01', size: 100 }] },
+      { title: 'Show', releases: [{ size: 100 }] },
+      { title: 'Show', releases: [{ title: 'Show.S01', size: 100, extra: 1 }] },
+    ])
+      expect((await presence(invalid)).status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('reports tracker overlap up to a limit', async () => {
+    const f = await fixture(undefined, [1, 2, 3]);
+    await f.request('/api/v1/search', post({ query: 'Show' }));
+    await vi.waitFor(async () => {
+      const body = await (await f.request('/api/v1/statistics/overlap?limit=2')).json();
+      expect(body.data.pairs).toHaveLength(2);
+      expect(body.data.pairs[0]).toMatchObject({ shared: 1, evidence: 'hash' });
+      expect(body.meta.truncated).toBe(true);
+    });
+    for (const query of ['limit=0', 'limit=abc', 'other=1'])
+      expect((await f.request(`/api/v1/statistics/overlap?${query}`)).status).toBe(400);
+  });
 });

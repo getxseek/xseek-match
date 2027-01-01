@@ -50,6 +50,13 @@ paths:
                         required:
                         - tv
                         - movie
+                      accountsAvailable:
+                        type: boolean
+                      presenceAvailable:
+                        type: boolean
+                      grabAvailable:
+                        type: boolean
+                        description: Grab mode is on and Prowlarr is connected.
                       limits:
                         type: object
                         properties:
@@ -62,6 +69,8 @@ paths:
                           requestsPerMinute:
                             type: integer
                           liveSearchAttemptsPerMinute:
+                            type: integer
+                          grabsPerMinute:
                             type: integer
                           liveSearchConcurrency:
                             type: integer
@@ -333,6 +342,518 @@ paths:
             example:
               query: Example Show
               limit: 100
+  /search/groups:
+    post:
+      operationId: search_groups
+      summary: Search and group copies of the same release
+      description: 'Required scope: search:read. Takes the same request as /search, but limit counts groups.
+        Grouping follows the owner''s Matching settings; groups found on the most indexers come first.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      groups:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ReleaseGroup'
+                    required:
+                    - groups
+                  meta:
+                    $ref: '#/components/schemas/GroupsMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupsRequest'
+            example:
+              query: Example Show S01
+              limit: 25
+  /accounts:
+    get:
+      operationId: accounts
+      summary: Read tracker account standing from Yata
+      description: 'Required scope: accounts:read. Covers trackers that match a Prowlarr indexer.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Account'
+                    required:
+                    - accounts
+                  meta:
+                    $ref: '#/components/schemas/WarningsMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+  /torrents/presence:
+    post:
+      operationId: torrents_presence
+      summary: Check whether releases are already in qui
+      description: 'Required scope: torrents:read. Send hashes, releases or both. An empty result is only
+        conclusive without warnings.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      matches:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Presence'
+                    required:
+                    - matches
+                  meta:
+                    $ref: '#/components/schemas/WarningsMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceRequest'
+            example:
+              title: Example Show
+              releases:
+              - title: Example.Show.S01.1080p.WEB-DL-GRP
+                size: 12345678901
+  /statistics/overlap:
+    get:
+      operationId: statistics_overlap
+      summary: Read how much trackers overlap
+      description: 'Required scope: statistics:read. Counts releases seen on both indexers of a pair in
+        past searches, highest first.'
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      pairs:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OverlapPair'
+                    required:
+                    - pairs
+                  meta:
+                    $ref: '#/components/schemas/OverlapMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+  /cross-seeds/search:
+    post:
+      operationId: cross_seeds_search
+      summary: Find releases to cross-seed
+      description: 'Required scopes: search:read and torrents:read. Searches like /search, then returns
+        releases a qui client already has by name and size, but not from that tracker. limit counts cross-seeds.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      crossSeeds:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CrossSeed'
+                    required:
+                    - crossSeeds
+                  meta:
+                    $ref: '#/components/schemas/CrossSeedsMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrossSeedsRequest'
+            example:
+              query: Example Show S01
+              limit: 50
+  /cross-seeds:
+    post:
+      operationId: cross_seeds
+      summary: Cross-seed a release in qui
+      description: 'Required scope: grab:write. Needs Grab mode. qui compares the files and applies its
+        own cross-seed settings. Safe to repeat.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - added
+                        - exists
+                        - attention
+                        description: 'attention: added but left paused.'
+                      target:
+                        type: string
+                    required:
+                    - status
+                    - target
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrossSeedRequest'
+            example:
+              id: '0000000000000000000000000000000000000000000000000000000000000000'
+              indexerId: 1
+              target: qui:3f2a:1
+  /grabs/targets:
+    get:
+      operationId: grabs_targets
+      summary: List where releases can be sent
+      description: 'Required scope: grab:write.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                        description: Whether Grab mode is on.
+                      defaultTarget:
+                        type: string
+                      targets:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/GrabTarget'
+                    required:
+                    - enabled
+                    - defaultTarget
+                    - targets
+                  meta:
+                    $ref: '#/components/schemas/WarningsMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+  /grabs:
+    post:
+      operationId: grabs
+      summary: Send a release to a torrent client
+      description: 'Required scope: grab:write. Needs Grab mode. After grab_uncertain the release may have
+        been sent, so check the client before retrying.'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        const: sent
+                      target:
+                        type: string
+                    required:
+                    - status
+                    - target
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/UpstreamFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/DeadlineExceeded'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrabRequest'
+            example:
+              id: '0000000000000000000000000000000000000000000000000000000000000000'
+              indexerId: 1
 components:
   securitySchemes:
     ApiKey:
@@ -387,6 +908,10 @@ components:
             - search:read
             - titles:read
             - indexers:read
+            - accounts:read
+            - torrents:read
+            - statistics:read
+            - grab:write
           minItems: 1
           uniqueItems: true
         createdAt:
@@ -555,6 +1080,10 @@ components:
     SearchRequest:
       type: object
       properties:
+        refresh:
+          type: boolean
+          default: false
+          description: Search again instead of using a cached result.
         query:
           type: string
           minLength: 2
@@ -724,7 +1253,611 @@ components:
       - enrichmentPending
       - truncated
       - warnings
+    GroupsRequest:
+      additionalProperties: false
+      properties:
+        refresh:
+          type: boolean
+          default: false
+          description: Search again instead of using a cached result.
+        indexerIds:
+          items:
+            maximum: 2147483647
+            minimum: 1
+            type: integer
+          maxItems: 100
+          minItems: 1
+          type: array
+        limit:
+          default: 25
+          maximum: 200
+          minimum: 1
+          type: integer
+        numbering:
+          default: tvdb
+          description: release requires a TV selection; numeric query suffix must match explicit season/episode.
+          enum:
+          - tvdb
+          - release
+          type: string
+        query:
+          maxLength: 200
+          minLength: 2
+          type: string
+        selection:
+          $ref: '#/components/schemas/Selection'
+      required:
+      - query
+      type: object
+    ReleaseGroup:
+      type: object
+      properties:
+        title:
+          type: string
+        evidence:
+          type: string
+          enum:
+          - hash
+          - release
+          - release_size_off
+          - single
+          description: 'hash: same torrent. release: same release by name and size. release_size_off:
+            same name, sizes differ. single: one copy.'
+        indexerCount:
+          type: integer
+          minimum: 1
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupedRelease'
+      required:
+      - title
+      - evidence
+      - indexerCount
+      - releases
+    GroupedRelease:
+      properties:
+        categories:
+          items:
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+            required:
+            - id
+            - name
+            type: object
+          type: array
+        id:
+          type: string
+        indexer:
+          type: string
+        indexerFlags:
+          items:
+            type: string
+          type: array
+        indexerId:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+        infoHash:
+          type: string
+        infoUrl:
+          format: uri
+          type: string
+        seeders:
+          minimum: 0
+          type: integer
+        size:
+          exclusiveMinimum: 0
+          type: number
+        title:
+          type: string
+        freeleech:
+          type: boolean
+      required:
+      - id
+      - title
+      - indexerId
+      - indexer
+      - freeleech
+      type: object
+    GroupsMeta:
+      properties:
+        cacheAgeMs:
+          minimum: 0
+          type: integer
+        cached:
+          type: boolean
+        completeness:
+          const: unknown
+        effectiveQuery:
+          type: string
+        numbering:
+          enum:
+          - tvdb
+          - release
+          type: string
+        requestId:
+          format: uuid
+          type: string
+        retrievedAt:
+          type: integer
+        searchMode:
+          enum:
+          - search
+          - tvsearch
+          - movie
+          type: string
+        textFallback:
+          description: null when not retained by existing disk cache.
+          type:
+          - boolean
+          - 'null'
+        truncated:
+          type: boolean
+        warnings:
+          items:
+            $ref: '#/components/schemas/Warning'
+          type: array
+        totalGroups:
+          type: integer
+          minimum: 0
+        totalReleases:
+          type: integer
+          minimum: 0
+      required:
+      - requestId
+      - retrievedAt
+      - cached
+      - cacheAgeMs
+      - effectiveQuery
+      - searchMode
+      - numbering
+      - textFallback
+      - completeness
+      - truncated
+      - warnings
+      - totalGroups
+      - totalReleases
+      type: object
+    Account:
+      type: object
+      properties:
+        indexerId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - ok
+          - error
+          - disabled
+          - opted_out
+          - retired
+          - unknown
+        group:
+          type: string
+        ratio:
+          type: number
+        uploadedGib:
+          type: number
+        downloadedGib:
+          type: number
+        bufferGib:
+          type: number
+        seeding:
+          type: integer
+          minimum: 0
+        seedSizeGib:
+          type: number
+        bonusPoints:
+          type: number
+        uploadGibPerDay:
+          type: number
+          description: Average upload over the last two weeks.
+        warnings:
+          type: integer
+          minimum: 0
+        target:
+          type: object
+          properties:
+            met:
+              type: integer
+              minimum: 0
+            total:
+              type: integer
+              minimum: 0
+            remaining:
+              type: integer
+              minimum: 0
+          required:
+          - met
+          - total
+          - remaining
+        updatedAt:
+          type:
+          - integer
+          - 'null'
+      required:
+      - indexerId
+      - name
+      - status
+      - updatedAt
+    PresenceRequest:
+      type: object
+      properties:
+        hashes:
+          type: array
+          items:
+            type: string
+            pattern: ^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$
+          minItems: 1
+          maxItems: 100
+        title:
+          type: string
+          maxLength: 200
+          description: Title the releases share. Required with releases.
+        releases:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+                minLength: 1
+                maxLength: 1000
+              size:
+                type: integer
+                minimum: 0
+                default: 0
+              infoUrl:
+                type: string
+                maxLength: 4096
+            required:
+            - title
+            additionalProperties: false
+      anyOf:
+      - required:
+        - hashes
+      - required:
+        - releases
+      dependentRequired:
+        releases:
+        - title
+      additionalProperties: false
+    Presence:
+      type: object
+      properties:
+        evidence:
+          type: string
+          enum:
+          - hash
+          - release
+          - entry
+          description: 'entry: the torrent links to the same tracker page.'
+        release:
+          type: integer
+          minimum: 0
+          description: Position in the request's releases, from 0. Absent for hash matches.
+        hash:
+          type: string
+        client:
+          type: string
+        state:
+          type: string
+          enum:
+          - seeding
+          - downloading
+          - paused
+          - checking
+          - present
+      required:
+      - evidence
+      - hash
+      - client
+      - state
+    OverlapPair:
+      type: object
+      properties:
+        indexers:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+                minimum: 1
+                maximum: 2147483647
+              name:
+                type: string
+            required:
+            - id
+            - name
+        shared:
+          type: integer
+          minimum: 1
+        evidence:
+          type: string
+          enum:
+          - hash
+          - release
+      required:
+      - indexers
+      - shared
+      - evidence
+    WarningsMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
+      required:
+      - requestId
+      - warnings
+    OverlapMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        truncated:
+          type: boolean
+      required:
+      - requestId
+      - truncated
+    CrossSeedsRequest:
+      additionalProperties: false
+      properties:
+        indexerIds:
+          items:
+            maximum: 2147483647
+            minimum: 1
+            type: integer
+          maxItems: 100
+          minItems: 1
+          type: array
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+        numbering:
+          default: tvdb
+          description: release requires a TV selection; numeric query suffix must match explicit season/episode.
+          enum:
+          - tvdb
+          - release
+          type: string
+        query:
+          maxLength: 200
+          minLength: 2
+          type: string
+        selection:
+          $ref: '#/components/schemas/Selection'
+        refresh:
+          type: boolean
+          default: false
+          description: Search again instead of using a cached result.
+      required:
+      - query
+      type: object
+    CrossSeed:
+      properties:
+        categories:
+          items:
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+            required:
+            - id
+            - name
+            type: object
+          type: array
+        id:
+          type: string
+        indexer:
+          type: string
+        indexerFlags:
+          items:
+            type: string
+          type: array
+        indexerId:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+        infoHash:
+          type: string
+        infoUrl:
+          format: uri
+          type: string
+        seeders:
+          minimum: 0
+          type: integer
+        size:
+          exclusiveMinimum: 0
+          type: number
+        title:
+          type: string
+        freeleech:
+          type: boolean
+        clients:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              target:
+                type: string
+                description: Pass to /cross-seeds.
+              client:
+                type: string
+              state:
+                type: string
+                enum:
+                - seeding
+                - paused
+                - present
+            required:
+            - target
+            - client
+            - state
+      required:
+      - id
+      - title
+      - indexerId
+      - indexer
+      - freeleech
+      - clients
+      type: object
+    CrossSeedsMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        retrievedAt:
+          type: integer
+        cached:
+          type: boolean
+        cacheAgeMs:
+          type: integer
+          minimum: 0
+        effectiveQuery:
+          type: string
+        searchMode:
+          type: string
+          enum:
+          - search
+          - tvsearch
+          - movie
+        numbering:
+          type: string
+          enum:
+          - tvdb
+          - release
+        textFallback:
+          type:
+          - boolean
+          - 'null'
+          description: null when not retained by existing disk cache.
+        completeness:
+          const: unknown
+        truncated:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
+        totalCrossSeeds:
+          type: integer
+          minimum: 0
+          description: Cross-seeds before limit.
+        alreadyPresent:
+          type: integer
+          minimum: 0
+          description: Releases a client already has from that tracker.
+        totalReleases:
+          type: integer
+          minimum: 0
+          description: Releases the search returned.
+      required:
+      - requestId
+      - retrievedAt
+      - cached
+      - cacheAgeMs
+      - effectiveQuery
+      - searchMode
+      - numbering
+      - textFallback
+      - completeness
+      - truncated
+      - warnings
+      - totalCrossSeeds
+      - alreadyPresent
+      - totalReleases
+    GrabTarget:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - prowlarr
+          - qui
+        connection:
+          type: string
+        client:
+          type: string
+      required:
+      - id
+      - kind
+      - connection
+      - client
+    GrabRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Release ID from a search.
+        indexerId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        target:
+          type: string
+          description: Target ID. Defaults to the owner's grab target.
+      required:
+      - id
+      - indexerId
+      additionalProperties: false
+    CrossSeedRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Release ID from a search.
+        indexerId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        target:
+          type: string
+          description: ID of a qui target.
+      required:
+      - id
+      - indexerId
+      - target
+      additionalProperties: false
   responses:
+    Conflict:
+      description: 'release_expired: search again with refresh. cross_seed_rejected: qui could not match the
+        files.'
+      headers:
+        X-Request-Id:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: Invalid request
       headers:
@@ -750,7 +1883,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: Insufficient scope or unsupported browser origin
+      description: Insufficient scope, Grab mode off or unsupported browser origin
       headers:
         X-Request-Id:
           schema:
