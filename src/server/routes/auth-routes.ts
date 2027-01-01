@@ -1,6 +1,7 @@
 import { ApiKeys } from '../services/api-key-service.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonObjectBody, sendJson } from '../lib/http-utils.js';
+import { isMachinePath } from './api-v1-routes.js';
 import type { Auth, Session } from '../services/auth-service.js';
 import { OIDC_STATE_PATTERN } from '../services/oidc-service.js';
 import type { ProwlarrProbeResult } from '../services/prowlarr-service.js';
@@ -337,7 +338,7 @@ export function createAuthHandler(auth: Auth, options: AuthRouteOptions): AuthHa
     res.setHeader('Cache-Control', 'no-store');
     const routeKey = `${req.method} ${path}`;
     // Machine API performs its own bearer authentication, never a cookie fallback.
-    if (path === '/api/v1' || path.startsWith('/api/v1/')) return false;
+    if (isMachinePath(path)) return false;
     if (path.startsWith('/api/') && req.headers.authorization !== undefined) {
       sendJson(res, 401, { error: 'Bearer credentials are restricted to API v1.' });
       return true;

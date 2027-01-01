@@ -26,6 +26,7 @@ const BLOCKED_METADATA_HOSTS = new Set(['metadata.google.internal', 'instance-da
 
 export interface GrabSourceEntry {
   guid: string;
+  title?: string;
   downloadUrl?: string;
   magnetUrl?: string;
 }
@@ -223,8 +224,18 @@ export class ProwlarrService {
       else if (this.grabGuids.size >= MAX_GRAB_GUID_ENTRIES) {
         this.grabGuids.delete(this.grabGuids.keys().next().value!);
       }
-      this.grabGuids.set(key, { guid: item.guid, downloadUrl, magnetUrl });
+      this.grabGuids.set(key, {
+        guid: item.guid,
+        title: typeof item.title === 'string' ? item.title.slice(0, 1000) : undefined,
+        downloadUrl,
+        magnetUrl,
+      });
     }
+  }
+
+  /** The release behind a result ID, if a search since startup returned it. */
+  findRelease(guid: string, indexerId: number): { title?: string } | undefined {
+    return this.grabGuids.get(`${indexerId}:${guid}`);
   }
 
   async fetchTorrentPayload(

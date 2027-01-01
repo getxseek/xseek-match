@@ -21,6 +21,10 @@ const SCOPE_LABELS: Record<ApiScope, string> = {
   'search:read': 'Search releases',
   'titles:read': 'Look up titles',
   'indexers:read': 'List indexers',
+  'accounts:read': 'Read tracker accounts',
+  'torrents:read': 'Check torrent clients',
+  'statistics:read': 'Read tracker overlap',
+  'grab:write': 'Grab and cross-seed',
 };
 const KEY_DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 type KeyAction = 'create' | 'revoke' | 'revoke-all';
@@ -197,6 +201,13 @@ export function ApiAccessPanel() {
               Example request
             </summary>
             <pre>{`curl -H "Authorization: Bearer $MATCH_API_KEY" "${location.origin}/api/v1/me"`}</pre>
+          </details>
+          <details className="api-request-example disclosure">
+            <summary>
+              <ChevronRight size={13} aria-hidden="true" />
+              Connect an AI assistant (MCP)
+            </summary>
+            <pre>{`claude mcp add --transport http xseek-match "${location.origin}/mcp" --header "Authorization: Bearer $MATCH_API_KEY"`}</pre>
           </details>
         </div>
       ) : (

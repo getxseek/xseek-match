@@ -1,10 +1,11 @@
-import { grabModeEnabled, type GrabTargetPreference } from '../../contracts/preferences.js';
+import type { GrabTargetPreference } from '../../contracts/preferences.js';
 import {
   isSameOriginRequest,
   readJsonObjectBody,
   sendJson,
   setJsonNoStoreHeaders,
 } from '../lib/http-utils.js';
+import { GrabService } from '../services/grab-service.js';
 import type { Integrations } from '../services/integrations-service.js';
 import { ProwlarrGrabError } from '../services/prowlarr-service.js';
 import { QuiGrabError } from '../services/qui-service.js';
@@ -20,14 +21,6 @@ import type { Router } from './router.js';
 export interface SearchRouteOptions extends SearchServiceOptions {
   preferences?: IPreferencesStore;
   integrations?: Integrations;
-}
-
-export interface GrabTargetInfo {
-  kind: 'prowlarr' | 'qui';
-  connectionId: string | null;
-  connectionName: string;
-  instanceId: number | null;
-  instanceName: string;
 }
 
 function parseGrabTarget(rawTarget: unknown): GrabTargetPreference | null {
@@ -71,6 +64,7 @@ export function registerSearchRoute(
   router: Router,
   options: SearchRouteOptions,
   service = new SearchService(options),
+  grabs = new GrabService(options),
 ): void {
   router.use('/api/match/search', async (req, res) => {
     setJsonNoStoreHeaders(res);
@@ -104,25 +98,7 @@ export function registerSearchRoute(
     setJsonNoStoreHeaders(res);
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET required' });
 
-    const targets: GrabTargetInfo[] = [];
-    if (options.prowlarrBaseUrl && options.env.PROWLARR_API_KEY) {
-      targets.push({
-        kind: 'prowlarr',
-        connectionId: null,
-        connectionName: 'Prowlarr',
-        instanceId: null,
-        instanceName: 'Configured download client',
-      });
-    }
-
-    let failed: Array<{ connectionId: string; connectionName: string }> = [];
-    if (options.integrations) {
-      const qui = await options.integrations.grabTargets();
-      targets.push(...qui.targets);
-      failed = qui.failed;
-    }
-
-    sendJson(res, 200, { targets, failed });
+    sendJson(res, 200, await grabs.targets());
   });
 
   router.use('/api/grab', async (req, res) => {
@@ -131,7 +107,7 @@ export function registerSearchRoute(
     if (!isSameOriginRequest(req, options.env)) {
       return sendJson(res, 403, { error: 'Forbidden origin' });
     }
-    if (!grabModeEnabled(options.preferences?.snapshot().values ?? {})) {
+    if (!grabs.enabled()) {
       return sendJson(res, 403, { error: 'Grab mode is disabled.' });
     }
 
@@ -170,7 +146,6 @@ export function registerSearchRoute(
     }
 
     const title = sanitizeLogTitle(input.title);
-    const label = title ? `"${title}" (indexer ${indexerId})` : `release (indexer ${indexerId})`;
     const controller = new AbortController();
     const abort = () => {
       if (!res.writableFinished) controller.abort();
@@ -178,45 +153,13 @@ export function registerSearchRoute(
     res.once('close', abort);
 
     try {
-      if (target.kind === 'prowlarr') {
-        await options.prowlarrService.grabRelease(guid, indexerId, controller.signal);
-        options.logger.log('info', `Grabbed ${label} via Prowlarr`);
-      } else {
-        if (!options.integrations) {
-          return sendJson(res, 400, { error: 'No qui integrations are available.' });
-        }
-        const resolved = await options.integrations.resolveQuiTarget(
-          target.connectionId,
-          target.instanceId,
-        );
-        const payload = await options.prowlarrService.fetchTorrentPayload(
-          guid,
-          indexerId,
-          controller.signal,
-          title ?? undefined,
-        );
-        if (crossSeed) {
-          const outcome = await options.integrations.crossSeedToQui(
-            resolved.connection,
-            target.instanceId,
-            payload,
-          );
-          options.logger.log(
-            'info',
-            `Cross-seed ${label} via qui (${resolved.connection.name} · ${resolved.instanceName}): ${outcome}`,
-          );
-          return sendJson(res, 200, { ok: true, outcome });
-        }
-        await options.integrations.grabToQui(resolved.connection, target.instanceId, payload);
-        options.logger.log(
-          'info',
-          `Grabbed ${label} via qui (${resolved.connection.name} · ${resolved.instanceName})`,
-        );
-      }
-      sendJson(res, 200, { ok: true });
+      const outcome = await grabs.send(
+        { guid, indexerId, target, crossSeed, title },
+        controller.signal,
+      );
+      sendJson(res, 200, outcome ? { ok: true, outcome } : { ok: true });
     } catch (error) {
       if (controller.signal.aborted) return;
-      options.logger.log('error', `${crossSeed ? 'Cross-seed' : 'Grab'} failed for ${label}`);
       if (error instanceof UpstreamPaused) {
         res.setHeader(
           'Retry-After',

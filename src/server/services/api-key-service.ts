@@ -22,7 +22,10 @@ const publicKey = (row: ApiKeyRow): PublicApiKey => ({
 });
 /** High entropy credentials are digested only; this feature uses additive tables. */
 export class ApiKeys {
-  private budgets = new Map<string, { until: number; requests: number; live: number }>();
+  private budgets = new Map<
+    string,
+    { until: number; requests: number; live: number; grabs: number }
+  >();
   private store: ApiKeyStore;
   constructor(db: DatabaseSync) {
     this.store = new ApiKeyStore(db);
@@ -97,20 +100,21 @@ export class ApiKeys {
   }
   consumeRequestBudget(
     id: string,
-    kind: 'request' | 'live-search' = 'request',
+    kind: 'request' | 'live-search' | 'grab' = 'request',
   ): number | undefined {
     const now = Date.now();
     for (const [key, value] of this.budgets) if (value.until <= now) this.budgets.delete(key);
-    const budget = this.budgets.get(id) ?? { until: now + 60_000, requests: 0, live: 0 };
+    const budget = this.budgets.get(id) ?? { until: now + 60_000, requests: 0, live: 0, grabs: 0 };
     this.budgets.set(id, budget);
-    if (
-      kind === 'live-search'
-        ? budget.live >= API_LIMITS.liveSearchAttemptsPerMinute
-        : budget.requests >= API_LIMITS.requestsPerMinute
-    )
-      return Math.max(1, Math.ceil((budget.until - now) / 1000));
-    if (kind === 'live-search') budget.live++;
-    else budget.requests++;
+    const [counter, limit] = (
+      {
+        request: ['requests', API_LIMITS.requestsPerMinute],
+        'live-search': ['live', API_LIMITS.liveSearchAttemptsPerMinute],
+        grab: ['grabs', API_LIMITS.grabsPerMinute],
+      } as const
+    )[kind];
+    if (budget[counter] >= limit) return Math.max(1, Math.ceil((budget.until - now) / 1000));
+    budget[counter]++;
     return undefined;
   }
 }

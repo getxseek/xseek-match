@@ -17,7 +17,7 @@ xseek match searches your Prowlarr indexers all at once, groups matching release
 - **Sonarr & Radarr integration**: Pulls title aliases and scene numbering directly from your *arr instances to broaden search coverage.
 - **Grab costs and seed times**: Connect Yata to see what each grab does to your ratio and buffer, which ones help you towards a rank, and which copy is best. Tracker seed times show without it.
 - **qui integration**: Connect your `qui` instance to highlight releases you already have in your client, never duplicate grab again!
-- **API**: Search your trackers and look up titles from your own scripts and tools, with scoped keys you can revoke at any time.
+- **API and MCP**: Search, grab and cross-seed from your own scripts or an AI assistant, with scoped keys you can revoke at any time.
 - **Single sign-on**: Sign in with Pocket ID or any standard OpenID Connect provider. Your password keeps working as a fallback.
 - **Search history and stats**: Saves and heavily caches your searches to improve your search experience, with stats on content overlap across your trackers.
 
@@ -139,7 +139,7 @@ All settings are environment variables, read at startup. Restart after changing 
 | `PORT` | `5178` | Port to listen on |
 | `HOST` | `0.0.0.0` | Listen address; `127.0.0.1` keeps it local |
 | `DATA_DIR` | `/data` in Docker, `.local` natively | Database and caches |
-| `API_V1_ENABLED` | `true` | Set to `false` to turn off the API |
+| `API_V1_ENABLED` | `true` | Set to `false` to turn off the API and MCP |
 | `TRUST_PROXY` | `false` | Behind a reverse proxy: `true`, or the number of proxies, to limit sign-in attempts per visitor |
 
 Everything else (integrations, important trackers, matching rules, cache lifetime, accent color) lives in the app under **Settings**.
@@ -231,9 +231,9 @@ npm run check           # Runs core checks followed by browser tests
 
 ## API v1
 
-Search your trackers and look up titles from your own scripts and tools. Create a scoped key under **Settings → API access**. Keys can't sign in to the app or touch your settings, and you can revoke them at any time.
+Search your trackers, look up titles and read tracker standing from your own scripts and tools. Create a scoped key under **Settings → API access**. Keys can't sign in to the app or touch your settings, and you can revoke them at any time.
 
-See the [quickstart and limits](docs/api/README.md) and the [OpenAPI 3.1 contract](docs/api/openapi.yaml).
+See the [quickstart and limits](docs/api/README.md) and the [OpenAPI 3.1 contract](docs/api/openapi.yaml). To use the same keys from an AI assistant, see [MCP](docs/api/mcp.md).
 
 ## Security
 
